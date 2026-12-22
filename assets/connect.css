@@ -1,0 +1,24 @@
+.scgc-connect {--scgc-accent:#087f6b;--scgc-border:#dbe3df;--scgc-radius:12px;--scgc-muted:#49625b;font:inherit;color:inherit}
+.scgc-connect * {box-sizing:border-box}
+.scgc-connect [hidden], #scgc-place-preview[hidden] {display:none!important}
+.scgc-switch {display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px}
+.scgc-switch button,.scgc-show-map {font:inherit;border:1px solid var(--scgc-border);background:white;color:#183b34;padding:10px 16px;border-radius:8px;cursor:pointer}
+.scgc-switch button[aria-pressed=true] {background:var(--scgc-accent);border-color:var(--scgc-accent);color:white}
+.scgc-toolbar {margin-bottom:16px}
+.scgc-toolbar label {display:block;font-size:0.95em;font-weight:600}
+.scgc-search {display:block;width:100%;max-width:480px;margin-top:6px;padding:12px 14px;border:1px solid var(--scgc-border);border-radius:8px;background:white;color:#19342e;font:inherit}
+.scgc-layout {display:grid;grid-template-columns:minmax(280px, 0.9fr) minmax(300px, 1.1fr);gap:20px;align-items:start}
+.scgc-list {max-height:660px;overflow:auto;padding:2px;display:grid;gap:12px}
+.scgc-card {border:1px solid var(--scgc-border);border-radius:var(--scgc-radius);padding:20px;background:white;color:#19342e;transition:border-color .15s}
+.scgc-card h3 {font-size:1.15em;line-height:1.3;margin:0 0 8px;color:inherit}
+.scgc-card p {margin:0 0 8px;font-size:.95em;line-height:1.5}
+.scgc-card a {color:var(--scgc-accent);font-weight:600}
+.scgc-card .scgc-date {font-weight:700;color:var(--scgc-accent)}
+.scgc-show-map {padding:5px 9px;font-size:.85em}
+.scgc-highlight {outline:2px solid var(--scgc-accent);outline-offset:-2px}
+.scgc-map-column {min-width:0}
+.scgc-map {min-height:480px;border-radius:var(--scgc-radius);background:#e9f1ed;overflow:hidden}
+.scgc-map-status {font-size:.85em;margin:8px 0;color:inherit}
+.scgc-connect button:focus-visible,.scgc-connect a:focus-visible,.scgc-connect input:focus-visible {outline:3px solid var(--scgc-accent);outline-offset:3px}
+#scgc-place-search gmp-place-autocomplete {display:block;max-width:720px}
+@media(max-width:760px) {.scgc-layout {grid-template-columns:1fr}.scgc-map-column {grid-row:1}.scgc-map {min-height:280px}.scgc-list {max-height:none;overflow:visible}.scgc-switch button {flex:1;min-width:130px}}
