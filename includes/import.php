@@ -1,0 +1,128 @@
+<?php
+defined('ABSPATH') || exit;
+
+/** Administrator-only CSV import. All imported locations remain drafts. */
+final class SCGC_Import {
+    private const LIMIT = 100;
+    private const FIELDS = ['name', 'address', 'agency', 'phone', 'hours', 'services'];
+
+    public static function init() {
+        add_action('admin_menu', static function () {
+            add_submenu_page('scgc', 'Import locations', 'Import locations', 'manage_options', 'scgc-import', [self::class, 'page']);
+        });
+    }
+
+    private static function key($name, $address) {
+        $value = static function ($text) {
+            return strtolower(preg_replace('/\s+/u', ' ', trim(remove_accents($text))));
+        };
+        return $value($name) . '|' . $value($address);
+    }
+
+    private static function parse($csv) {
+        if (strlen($csv) > 200000) return new WP_Error('size', 'CSV is too large. Use batches of up to 100 locations.');
+        $stream = fopen('php://temp', 'r+');
+        if (!$stream) return new WP_Error('stream', 'Unable to read CSV.');
+        fwrite($stream, preg_replace('/^\xEF\xBB\xBF/', '', $csv));
+        rewind($stream);
+        $header = fgetcsv($stream, 0, ',', '"', '');
+        $header = is_array($header) ? array_map(static function ($value) { return strtolower(trim((string) $value)); }, $header) : [];
+        if (!in_array('name', $header, true) || !in_array('address', $header, true) ||
+            count($header) !== count(array_unique($header)) || array_diff($header, self::FIELDS)) {
+            fclose($stream);
+            return new WP_Error('header', 'Use name and address as required column headers. Optional columns: agency, phone, hours, services.');
+        }
+        $existing = [];
+        $ids = get_posts(['post_type' => SCG_Connect::LOCATION, 'post_status' => ['publish', 'draft', 'pending', 'private', 'future'], 'numberposts' => -1, 'fields' => 'ids']);
+        foreach ($ids as $id) $existing[self::key(get_the_title($id), get_post_meta($id, '_scgc_address', true))] = true;
+        $rows = [];
+        $row_number = 1;
+        while (($cells = fgetcsv($stream, 0, ',', '"', '')) !== false) {
+            $row_number++;
+            if ($cells === [null] || !array_filter($cells, static function ($cell) { return trim((string) $cell) !== ''; })) continue;
+            if (count($rows) >= self::LIMIT) {
+                fclose($stream);
+                return new WP_Error('limit', 'Import no more than 100 nonempty rows per batch.');
+            }
+            if (count($cells) !== count($header)) {
+                $rows[] = ['name' => '', 'address' => '', 'agency' => '', 'line' => $row_number, 'error' => 'Column count does not match header.'];
+                continue;
+            }
+            $record = array_combine($header, $cells);
+            $data = [];
+            foreach (self::FIELDS as $field) {
+                $value = (string) ($record[$field] ?? '');
+                $data[$field] = in_array($field, ['hours', 'services'], true) ? sanitize_textarea_field($value) : sanitize_text_field($value);
+            }
+            $agency = strtolower($data['agency']);
+            $data['line'] = $row_number;
+            $data['error'] = '';
+            if (!$data['name'] || !$data['address']) $data['error'] = 'Name and address are required.';
+            elseif (!in_array($agency, ['', '0', '1', 'yes', 'no', 'true', 'false'], true)) $data['error'] = 'Agency must be yes or no (or 1 or 0).';
+            $data['agency'] = in_array($agency, ['1', 'yes', 'true'], true) ? '1' : '0';
+            $key = self::key($data['name'], $data['address']);
+            if (!$data['error'] && isset($existing[$key])) $data['error'] = 'Duplicate: matching name and address already exists or is in this batch.';
+            if (!$data['error']) $existing[$key] = true;
+            $rows[] = $data;
+        }
+        fclose($stream);
+        return $rows ?: new WP_Error('empty', 'No location rows were found.');
+    }
+
+    private static function import($rows) {
+        $count = 0;
+        $failed = [];
+        foreach ($rows as $row) {
+            if ($row['error']) continue;
+            $id = wp_insert_post(wp_slash([
+                'post_type' => SCG_Connect::LOCATION, 'post_status' => 'draft', 'post_title' => $row['name'],
+                'meta_input' => [
+                    '_scgc_address' => $row['address'], '_scgc_agency' => $row['agency'],
+                    '_scgc_phone' => $row['phone'], '_scgc_hours' => $row['hours'],
+                    '_scgc_services' => $row['services'], '_scgc_inactive' => '0',
+                ],
+            ]), true);
+            if (is_wp_error($id) || !$id) $failed[] = $row['line'];
+            else $count++;
+        }
+        printf('<div class="notice notice-%s"><p>%s</p></div>', $failed ? 'warning' : 'success',
+            esc_html(sprintf('%d draft location(s) created. %s', $count, $failed ? 'Unable to create rows: ' . implode(', ', $failed) : 'Review addresses and verify map pins before publishing.')));
+    }
+
+    public static function page() {
+        if (!current_user_can('manage_options')) return;
+        $csv = '';
+        $rows = null;
+        $confirmed = false;
+        echo '<div class="wrap"><h1>Import locations</h1><p>Copy CSV data from a spreadsheet to create location drafts in bulk. Existing locations are never overwritten.</p>';
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            check_admin_referer('scgc_import');
+            $csv = isset($_POST['scgc_csv']) && is_string($_POST['scgc_csv']) ? wp_unslash($_POST['scgc_csv']) : '';
+            $rows = self::parse($csv);
+            if (is_wp_error($rows)) {
+                printf('<div class="notice notice-error"><p>%s</p></div>', esc_html($rows->get_error_message()));
+                $rows = null;
+            } elseif (isset($_POST['scgc_confirm']) && isset($_POST['scgc_preview_hash']) && is_string($_POST['scgc_preview_hash']) &&
+                hash_equals(wp_hash($csv), sanitize_text_field(wp_unslash($_POST['scgc_preview_hash'])))) {
+                self::import($rows);
+                $confirmed = true;
+            }
+        }
+        echo '<form action="' . esc_url(admin_url('admin.php?page=scgc-import')) . '" method="post">';
+        wp_nonce_field('scgc_import');
+        echo '<p><label for="scgc-csv"><strong>CSV data</strong></label></p><p><textarea name="scgc_csv" id="scgc-csv" class="large-text code" rows="10" maxlength="200000" placeholder="name,address,agency,phone,hours,services">' . esc_textarea($csv) . '</textarea></p><p class="description">Required: name, address. Optional: agency (yes/no), phone, hours, services. Put values containing commas or line breaks in quotes. Maximum 100 rows per batch.</p>';
+        submit_button('Preview import', 'secondary', 'scgc_preview');
+        if (is_array($rows) && !$confirmed) {
+            $valid = count(array_filter($rows, static function ($row) { return !$row['error']; }));
+            printf('<h2>Preview: %d ready, %d skipped</h2>', $valid, count($rows) - $valid);
+            echo '<table class="widefat striped"><thead><tr><th>Row</th><th>Name</th><th>Address</th><th>Agency</th><th>Validation</th></tr></thead><tbody>';
+            foreach ($rows as $row) printf('<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>', $row['line'], esc_html($row['name']), esc_html($row['address']), $row['agency'] === '1' ? 'Yes' : 'No', esc_html($row['error'] ?: 'Ready to import'));
+            echo '</tbody></table>';
+            if ($valid) {
+                echo '<input type="hidden" name="scgc_preview_hash" value="' . esc_attr(wp_hash($csv)) . '">';
+                submit_button(sprintf('Create %d draft location(s)', $valid), 'primary', 'scgc_confirm');
+            }
+        }
+        echo '</form><p><a href="' . esc_url(admin_url('edit.php?post_type=' . SCG_Connect::LOCATION)) . '">View locations</a></p></div>';
+    }
+}

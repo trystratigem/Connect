@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
  * Requires PHP: 8.0
@@ -12,7 +12,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.1.0';
+    const VERSION = '0.2.0';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -23,6 +23,10 @@ final class SCG_Connect {
         add_action('save_post_' . self::LOCATION, [self::class, 'save'], 10, 2);
         add_action('save_post_' . self::EVENT, [self::class, 'save'], 10, 2);
         add_action('admin_menu', [self::class, 'menu']);
+        add_filter('manage_' . self::LOCATION . '_posts_columns', [self::class, 'location_columns']);
+        add_action('manage_' . self::LOCATION . '_posts_custom_column', [self::class, 'location_column'], 10, 2);
+        add_filter('manage_' . self::EVENT . '_posts_columns', [self::class, 'event_columns']);
+        add_action('manage_' . self::EVENT . '_posts_custom_column', [self::class, 'event_column'], 10, 2);
         add_action('admin_init', [self::class, 'settings']);
         add_action('admin_enqueue_scripts', [self::class, 'admin_assets']);
         add_shortcode('connect', [self::class, 'shortcode']);
@@ -46,12 +50,51 @@ final class SCG_Connect {
         add_submenu_page('scgc', 'Map settings', 'Settings', 'manage_options', 'scgc-settings', [self::class, 'settings_page']);
     }
 
+    public static function location_columns($columns) {
+        return array_merge(array_slice($columns, 0, 2, true), [
+            'scgc_address' => 'Public address', 'scgc_agency' => 'Partner agency', 'scgc_pin' => 'Map location',
+        ], array_slice($columns, 2, null, true));
+    }
+
+    public static function location_column($column, $id) {
+        if ($column === 'scgc_address') echo esc_html(self::meta($id, 'address') ?: 'Not entered');
+        if ($column === 'scgc_agency') echo esc_html(self::meta($id, 'inactive') === '1' ? 'Hidden' : (self::meta($id, 'agency') === '1' ? 'Yes' : 'No'));
+        if ($column === 'scgc_pin') echo esc_html(self::meta($id, 'place_id') ? 'Linked' : 'Needs map location');
+    }
+
+    public static function event_columns($columns) {
+        return array_merge(array_slice($columns, 0, 2, true), [
+            'scgc_location' => 'Location', 'scgc_schedule' => 'Scheduled for', 'scgc_visibility' => 'Public status',
+        ], array_slice($columns, 2, null, true));
+    }
+
+    public static function event_column($column, $id) {
+        $location = (int) self::meta($id, 'location');
+        $start = (int) self::meta($id, 'start');
+        $end = (int) self::meta($id, 'end');
+        if ($column === 'scgc_location') {
+            if (get_post_type($location) !== self::LOCATION) { echo 'Not selected'; return; }
+            $link = get_edit_post_link($location);
+            if ($link) printf('<a href="%s">%s</a>', esc_url($link), esc_html(get_the_title($location)));
+            else echo esc_html(get_the_title($location));
+        }
+        if ($column === 'scgc_schedule') echo esc_html($start ? wp_date('M j, Y · g:i a', $start) : 'Not scheduled');
+        if ($column === 'scgc_visibility') {
+            if (get_post_status($id) !== 'publish') echo 'Not published';
+            elseif (!$start || !self::active($location)) echo 'Missing date or active location';
+            elseif (self::expiry($start, $end) < time()) echo 'Past';
+            else echo $start <= time() ? 'In progress' : 'Upcoming';
+        }
+    }
+
     public static function dashboard() {
         echo '<div class="wrap"><h1>Connect</h1><p>Manage food assistance locations and upcoming distributions.</p><p>';
         foreach ([self::LOCATION => 'Add a location', self::EVENT => 'Schedule a distribution'] as $type => $label) {
             echo '<a class="button button-primary" style="margin-right:8px" href="' . esc_url(admin_url('post-new.php?post_type=' . $type)) . '">' . esc_html($label) . '</a>';
         }
-        echo '</p><h2>Display on your website</h2><p><code>[connect_agencies]</code> — partner agencies</p><p><code>[connect_distributions]</code> — upcoming distributions</p><p><code>[connect]</code> — both, in separate tabs</p></div>';
+        echo '</p>';
+        if (current_user_can('manage_options')) echo '<p><a class="button" href="' . esc_url(admin_url('admin.php?page=scgc-import')) . '">Import locations from CSV</a></p>';
+        echo '<h2>Display on your website</h2><p><code>[connect_agencies]</code> — partner agencies</p><p><code>[connect_distributions]</code> — upcoming distributions</p><p><code>[connect]</code> — both, in separate tabs</p></div>';
     }
 
     public static function settings() {
@@ -65,7 +108,7 @@ final class SCG_Connect {
         $settings = get_option(self::OPTION, []);
         echo '<div class="wrap"><h1>Connect settings</h1><form method="post" action="options.php">';
         settings_fields('scgc_settings');
-        echo '<table class="form-table"><tr><th><label for="scgc-key">Google Maps browser API key</label></th><td><input id="scgc-key" class="regular-text" name="' . self::OPTION . '[key]" value="' . esc_attr($settings['key'] ?? '') . '"><p class="description">Use a website-restricted browser key with Maps JavaScript API and Places API (New) enabled. Billing is required. Never enter a server secret.</p></td></tr>';
+        echo '<table class="form-table"><tr><th><label for="scgc-key">Google Maps browser API key</label></th><td><input id="scgc-key" class="regular-text" name="' . self::OPTION . '[key]" value="' . esc_attr($settings['key'] ?? '') . '"><p class="description">Use a website-restricted browser key with Maps JavaScript API and Places API (New), and Geocoding API enabled. Billing is required. Never enter a server secret.</p></td></tr>';
         echo '<tr><th><label for="scgc-mapid">Google Maps map ID</label></th><td><input id="scgc-mapid" class="regular-text" name="' . self::OPTION . '[map_id]" value="' . esc_attr($settings['map_id'] ?? '') . '"><p class="description">Create a JavaScript map ID in Google Cloud; DEMO_MAP_ID is used for development if blank.</p></td></tr></table>';
         submit_button();
         echo '</form></div>';
@@ -92,13 +135,14 @@ final class SCG_Connect {
 
     public static function location_box($post) {
         wp_nonce_field('scgc_save', 'scgc_nonce');
-        echo '<p><strong>Find this location on Google Maps</strong></p><div id="scgc-place-search"></div><p id="scgc-place-status" role="status"></p><div id="scgc-place-preview" hidden style="height:250px"></div>';
+        self::input($post, 'address', 'Public address (staff-maintained)');
+        echo '<p class="description">Enter a complete street address, city, state and ZIP code. Connect will look it up when you leave the field.</p><p><button type="button" class="button" id="scgc-geocode">Find address on map</button> <button type="button" class="button button-primary" id="scgc-confirm-place" hidden>Confirm map pin</button></p>';
+        echo '<p><strong>Or find the organization on Google Maps</strong></p><div id="scgc-place-search"></div><p id="scgc-place-status" role="status"></p><div id="scgc-place-preview" hidden style="height:250px"></div>';
         echo '<input type="hidden" id="scgc-place_id" name="scgc[place_id]" value="' . esc_attr(self::meta($post->ID, 'place_id')) . '">';
         echo '<p><button type="button" class="button" id="scgc-clear-place">Remove Google location</button></p>';
-        echo '<p class="description">Select a Google result, then verify the location. Enter the agency name in the title above and its independently maintained public address below. Only the Google Place ID is retained, not Google-provided coordinates or address details.</p>';
+        echo '<p class="description">Verify the map pin before publishing. The address above is your public address; only the Google Place ID is retained from the map lookup.</p>';
         echo '<p><label><input type="checkbox" name="scgc[agency]" value="1" ' . checked(self::meta($post->ID, 'agency'), '1', false) . '> Show in the partner agency locator</label></p>';
         echo '<p><label><input type="checkbox" name="scgc[inactive]" value="1" ' . checked(self::meta($post->ID, 'inactive'), '1', false) . '> Temporarily hide this location and its distributions</label></p>';
-        self::input($post, 'address', 'Public address (staff-maintained; optional)');
         self::input($post, 'phone', 'Public phone', 'tel');
         self::textarea($post, 'hours', 'Food assistance hours');
         self::textarea($post, 'services', 'Services and eligibility');
@@ -179,13 +223,13 @@ final class SCG_Connect {
         $title = $event ? $event->post_title : $location->post_title;
         $query = $address ?: $location->post_title;
         $url = 'https://www.google.com/maps/search/?' . http_build_query(array_filter(['api' => 1, 'query' => $query, 'query_place_id' => $place]));
-        echo '<article class="scgc-card" data-place="' . esc_attr($place) . '"><h3>' . esc_html($title) . '</h3>';
+        echo '<article class="scgc-card" data-place="' . esc_attr($place) . '"' . ($event ? ' data-date="' . esc_attr(wp_date('Y-m-d', (int) self::meta($event->ID, 'start'))) . '" data-type="' . esc_attr(self::meta($event->ID, 'type')) . '"' : '') . '><h3>' . esc_html($title) . '</h3>';
         if ($event) {
             $start = (int) self::meta($event->ID, 'start');
             $end = (int) self::meta($event->ID, 'end');
             self::line(wp_date('D, M j, Y · g:i a', $start) . ($end ? ' – ' . wp_date(wp_date('Y-m-d', $start) === wp_date('Y-m-d', $end) ? 'g:i a' : 'M j, g:i a', $end) : ''), 'scgc-date');
             self::line($location->post_title);
-            self::line(self::meta($event->ID, 'type'));
+            self::line(self::meta($event->ID, 'type'), 'scgc-type');
         }
         self::line($address, 'scgc-address');
         if (!$address && $place) echo '<p class="scgc-address"></p>';
@@ -203,8 +247,16 @@ final class SCG_Connect {
         echo '</article>';
     }
 
+    private static function expiry($start, $end) {
+        return $end ?: (new DateTimeImmutable('@' . $start))->setTimezone(wp_timezone())->setTime(23, 59, 59)->getTimestamp();
+    }
+
     private static function panel($view) {
-        echo '<section class="scgc-panel" data-view="' . esc_attr($view) . '"><div class="scgc-toolbar"><label>Search ' . ($view === 'agencies' ? 'agencies' : 'distributions') . '<input type="search" class="scgc-search" placeholder="Name, city or ZIP code"></label></div><div class="scgc-layout"><div class="scgc-list">';
+        echo '<section class="scgc-panel" data-view="' . esc_attr($view) . '"><div class="scgc-toolbar"><label>Search ' . ($view === 'agencies' ? 'agencies' : 'distributions') . '<input type="search" class="scgc-search" placeholder="Name, city or ZIP code"></label>';
+        if ($view === 'distributions') {
+            echo '<label>From date<input type="date" class="scgc-from"></label><label>Distribution type<select class="scgc-type-filter"><option value="">All types</option></select></label>';
+        }
+        echo '<button type="button" class="scgc-reset" hidden>Clear filters</button></div><p class="scgc-result-count" role="status"></p><div class="scgc-layout"><div class="scgc-list">';
         $count = 0;
         if ($view === 'agencies') {
             $locations = get_posts(['post_type' => self::LOCATION, 'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC', 'meta_key' => '_scgc_agency', 'meta_value' => '1']);
@@ -218,7 +270,7 @@ final class SCG_Connect {
                 $end = (int) self::meta($event->ID, 'end');
                 $location = (int) self::meta($event->ID, 'location');
                 if (!$start || !self::active($location)) continue;
-                $expiry = $end ?: (new DateTimeImmutable('@' . $start))->setTimezone(wp_timezone())->setTime(23, 59, 59)->getTimestamp();
+                $expiry = self::expiry($start, $end);
                 if ($expiry < time()) continue;
                 self::card(get_post($location), $event); $count++;
             }
@@ -242,3 +294,5 @@ final class SCG_Connect {
     }
 }
 SCG_Connect::init();
+require_once __DIR__ . '/includes/import.php';
+SCGC_Import::init();

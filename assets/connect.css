@@ -22,3 +22,21 @@
 .scgc-connect button:focus-visible,.scgc-connect a:focus-visible,.scgc-connect input:focus-visible {outline:3px solid var(--scgc-accent);outline-offset:3px}
 #scgc-place-search gmp-place-autocomplete {display:block;max-width:720px}
 @media(max-width:760px) {.scgc-layout {grid-template-columns:1fr}.scgc-map-column {grid-row:1}.scgc-map {min-height:280px}.scgc-list {max-height:none;overflow:visible}.scgc-switch button {flex:1;min-width:130px}}
+
+/* Responsive, independently scoped filter controls. */
+.scgc-toolbar {display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.scgc-toolbar label {flex:1 1 145px;min-width:0}
+.scgc-toolbar label:first-child {flex:2 1 240px}
+.scgc-toolbar input,.scgc-toolbar select {width:100%;max-width:none;min-height:44px;display:block;margin-top:6px;padding:10px 12px;border:1px solid var(--scgc-border);border-radius:8px;background:white;color:#19342e;font:inherit}
+.scgc-reset {border:0;background:transparent;color:var(--scgc-accent);font:inherit;font-weight:600;cursor:pointer;padding:10px 2px;min-height:44px}
+.scgc-result-count {font-size:.85em;margin:0 0 12px;color:inherit}
+.scgc-connect select:focus-visible {outline:3px solid var(--scgc-accent);outline-offset:3px}
+.scgc-type {font-size:.82em!important;font-weight:600;color:var(--scgc-muted)}
+.scgc-show-map {min-height:36px}
+#scgc-confirm-place[hidden] {display:none!important}
+@media(max-width:500px) {
+    .scgc-toolbar label:first-child {flex-basis:100%}
+    .scgc-toolbar label {flex-basis:calc(50% - 12px)}
+    .scgc-card {padding:16px}
+}
+@media(prefers-reduced-motion:reduce) {.scgc-card {transition:none}}
