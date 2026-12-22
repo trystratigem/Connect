@@ -2,20 +2,22 @@
 
 A WordPress plugin for food banks to maintain partner agencies and mobile food distribution schedules in one shared location directory.
 
-## Initial development version (0.1.0)
+## Development version (0.2.0)
 
-- WordPress administration menu with Locations, Distributions and Google Maps settings.
-- Google Places search and map preview for selecting an existing place. Only the Place ID is retained; staff maintain public titles and address details separately.
+- WordPress administration menu with Locations, Distributions, CSV import and Google Maps settings.
+- Admin list columns show partner agency visibility, map link status, distribution dates, and public status.
+- Import up to 100 locations per batch from CSV, preview and skip exact normalized duplicates, and create drafts for staff review without overwriting existing locations.
+- Address-first automatic geocoding and Google Places search with map preview and explicit pin confirmation. Only the Place ID is retained; staff maintain public titles and address details separately.
 - Reusable locations, independent agency visibility and temporary location closures.
 - Distribution dates, types, registration URLs, notes, and automatic date-based hiding.
-- Separate responsive public list/map interfaces, with a combined two-tab option.
+- Separate responsive public list/map interfaces, with a combined two-tab option. The distribution view includes date and type filters, and both views show result counts and a reset action.
 - Public lists remain usable without Google Maps. Map display resolves up to 25 unique matching locations initially, with additional locations available by selection.
 
 ## Setup on a staging site
 
 1. Download the repository as a ZIP and upload via Plugins → Add New → Upload Plugin. Activate Connect.
-2. Open Connect → Settings. Configure billing-enabled Google Maps JavaScript API and Places API (New) with a website/referrer-restricted browser API key. Add a JavaScript map ID for production.
-3. Open Connect → Locations, add a location, select the Google Maps result and verify the preview. Enter your own public location name and address as appropriate. Enable partner agency visibility if desired and publish.
+2. Open Connect → Settings. Configure billing-enabled Google Maps JavaScript API, Places API (New), and Geocoding API with a website/referrer-restricted browser API key. Add a JavaScript map ID for production.
+3. Open Connect → Locations, add a location, enter the public title and complete street address, and leave the address field to look it up. Confirm the pin after reviewing the map. Alternatively search for the organization. Enable partner agency visibility if desired and publish.
 4. Schedule a distribution using that saved location, with dates in the WordPress site timezone.
 5. Add a shortcode to a page or Elementor Shortcode widget:
 
@@ -28,9 +30,28 @@ A WordPress plugin for food banks to maintain partner agencies and mobile food d
 
 Google Maps calls are billed by Google; configure quotas, billing alerts, restrictions and an appropriate privacy notice. The plugin does not retain Google-provided coordinates or place details in WordPress. Only Place IDs are persisted for map lookup. Review the Google Maps Platform terms for your use.
 
+## Import locations
+
+From Connect → Import locations, paste CSV data with required `name,address` headers. Optional columns: `agency,phone,hours,services`. Set agency to yes/no. Quote values containing commas or line breaks.
+
+```csv
+name,address,agency,phone,hours,services
+Example pantry,"123 Example St, Example City, FL 00000",yes,,,
+```
+
+Preview the import, review skipped rows, then create drafts. The importer rechecks the CSV and existing records before writing. It skips identical normalized name/address pairs; minor spelling differences may need manual review. It does not update existing records. Open each draft to verify the automatically suggested map pin and publish when ready. No Google API calls occur during import; opening an unmapped draft with an address requests a geocode.
+
+## Staging checks
+
+- Import a test CSV with valid, malformed, and duplicate rows; confirm only valid new drafts are created.
+- Enter a complete address, verify the pin, save, reopen, and change the address to ensure the old map link is not silently retained.
+- Publish a test agency and schedule a distribution at its shared location. Confirm hidden, draft, and past records do not appear publicly.
+- Test both shortcodes and the combined view at desktop and narrow mobile widths; test filtering, clear filters, map failure, and directions links.
+- Check API restrictions, billing controls and staging site timezone before launch.
+
 ## Development roadmap
 
-- Staff-friendly bulk import with mapping, preview, duplicate detection and update-by-ID.
+- CSV field mapping, update-by-ID and a batch map verification workflow.
 - Search by distance/current location and geographic filtering.
 - Agency service categories and structured weekly operating hours.
 - Calendar grid, recurring schedules, cancellations and validation feedback.

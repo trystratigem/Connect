@@ -33,11 +33,23 @@
         if (!search) return;
         const status = document.getElementById('scgc-place-status');
         const input = document.getElementById('scgc-place_id');
+        const address = document.getElementById('scgc-address');
         const preview = document.getElementById('scgc-place-preview');
+        const lookup = document.getElementById('scgc-geocode');
+        const confirm = document.getElementById('scgc-confirm-place');
         let revision = 0;
-        let marker;
-        let map;
-        const show = async (place, token) => {
+        let marker, map, candidate;
+        let lastAddress = address.value.trim();
+        let lastLookup = '';
+        const reset = () => {
+            revision++;
+            candidate = null;
+            confirm.hidden = true;
+            input.value = '';
+            if (marker) marker.map = null;
+            preview.hidden = true;
+        };
+        const show = async (place, token, pending = false) => {
             if (!place.location || token !== revision) return;
             const {AdvancedMarkerElement} = await google.maps.importLibrary('marker');
             if (token !== revision) return;
@@ -48,13 +60,59 @@
             marker = new AdvancedMarkerElement({map, position: place.location, title: place.displayName || 'Selected location'});
             map.setCenter(place.location);
             map.setZoom(16);
-            status.textContent = [place.displayName, place.formattedAddress].filter(Boolean).join(' — ');
+            const label = [place.displayName, place.formattedAddress].filter(Boolean).join(' — ');
+            status.textContent = label + (pending ? ' — verify the map and confirm this pin.' : ' — linked.');
         };
+        const geocode = async (force = false) => {
+            const query = address.value.trim();
+            if (query.length < 8 || (!force && query === lastLookup)) return;
+            lastLookup = query;
+            reset();
+            const token = revision;
+            lookup.disabled = true;
+            status.textContent = 'Looking up the address…';
+            try {
+                await loadMaps();
+                const {Geocoder} = await google.maps.importLibrary('geocoding');
+                const {results} = await new Geocoder().geocode({address: query});
+                if (token !== revision) return;
+                const result = results[0];
+                const addressLevel = result?.types?.some(type => ['street_address', 'premise', 'subpremise'].includes(type));
+                if (results.length !== 1 || !result?.place_id || result.partial_match || !addressLevel) {
+                    status.textContent = 'No unique street address match. Add city, state and ZIP code, or select a result below.';
+                    return;
+                }
+                candidate = result.place_id;
+                await show({location: result.geometry.location, formattedAddress: result.formatted_address}, token, true);
+                if (token === revision && candidate) confirm.hidden = false;
+            } catch {
+                if (token === revision) status.textContent = 'Address lookup unavailable. Check the Google API key and Geocoding API, or use the place search.';
+            } finally {
+                lookup.disabled = false;
+            }
+        };
+        address.addEventListener('input', () => {
+            if (address.value.trim() !== lastAddress) {
+                lastAddress = address.value.trim();
+                lastLookup = '';
+                reset();
+                status.textContent = 'Address changed. Verify a new map pin before publishing.';
+            }
+        });
+        address.addEventListener('blur', () => {
+            if (!input.value && config.key) geocode();
+        });
+        lookup.addEventListener('click', () => geocode(true));
+        confirm.addEventListener('click', () => {
+            if (!candidate) return;
+            input.value = candidate;
+            candidate = null;
+            confirm.hidden = true;
+            status.textContent = 'Map pin confirmed. Save or publish this location to apply.';
+        });
         document.getElementById('scgc-clear-place')?.addEventListener('click', () => {
-            revision++;
-            input.value = '';
-            if (marker) marker.map = null;
-            preview.hidden = true;
+            reset();
+            lastLookup = address.value.trim();
             status.textContent = 'Google location removed. Save to apply.';
         });
         try {
@@ -64,15 +122,17 @@
             autocomplete.setAttribute('aria-label', 'Search Google Maps');
             search.append(autocomplete);
             autocomplete.addEventListener('gmp-select', async ({placePrediction}) => {
-                const token = ++revision;
+                reset();
+                const token = revision;
                 try {
                     status.textContent = 'Checking selected location…';
                     const place = placePrediction.toPlace();
                     await place.fetchFields({fields: ['id', 'displayName', 'formattedAddress', 'location']});
                     if (token !== revision) return;
                     if (!place.id || !place.location) throw new Error('Location unavailable');
-                    input.value = place.id;
-                    await show(place, token);
+                    candidate = place.id;
+                    await show(place, token, true);
+                    if (token === revision && candidate) confirm.hidden = false;
                 } catch {
                     if (token === revision) status.textContent = 'Unable to verify this result. Try another search.';
                 }
@@ -81,7 +141,9 @@
                 const token = ++revision;
                 const place = await details(input.value, ['displayName', 'formattedAddress', 'location']);
                 await show(place, token);
-            } else status.textContent = 'Search by organization name or street address.';
+            } else if (address.value.trim()) {
+                geocode();
+            } else status.textContent = 'Enter a street address or search by organization name.';
         } catch {
             status.textContent = 'Google Maps is unavailable. Check Connect settings and API restrictions. You can still save the staff-maintained address.';
         }
@@ -93,6 +155,18 @@
         const status = panel.querySelector('.scgc-map-status');
         const mapElement = panel.querySelector('.scgc-map');
         const noResults = panel.querySelector('.scgc-no-results');
+        const resultCount = panel.querySelector('.scgc-result-count');
+        const from = panel.querySelector('.scgc-from');
+        const type = panel.querySelector('.scgc-type-filter');
+        const reset = panel.querySelector('.scgc-reset');
+        if (type) {
+            [...new Set(cards.map(card => card.dataset.type).filter(Boolean))].sort((a,b) => a.localeCompare(b)).forEach(value => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = value;
+                type.append(option);
+            });
+        }
         const placePromises = new Map();
         const pins = new Map();
         let map;
@@ -112,6 +186,20 @@
             return ready;
         };
         const visible = () => cards.filter(card => !card.hidden);
+        const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+        const filter = () => {
+            const terms = normalize(search.value).split(/\s+/).filter(Boolean);
+            cards.forEach(card => {
+                const content = normalize(card.textContent);
+                card.hidden = !terms.every(term => content.includes(term)) ||
+                    Boolean(from?.value && card.dataset.date < from.value) ||
+                    Boolean(type?.value && card.dataset.type !== type.value);
+            });
+            const count = visible().length;
+            noResults.hidden = count > 0 || !cards.length;
+            resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : ' distributions');
+            reset.hidden = !search.value && !from?.value && !type?.value;
+        };
         const addPin = async (card) => {
             const id = card.dataset.place;
             if (!id) return null;
@@ -132,9 +220,17 @@
         const refresh = async () => {
             const token = ++generation;
             if (panel.hidden) return;
+            filter();
             const matches = visible();
             matches.forEach(card => {const button = card.querySelector('.scgc-show-map'); if (button) button.hidden = !config.key;});
             if (!config.key) {status.textContent = 'Map unavailable. Use the location list and directions links.'; mapElement.hidden = true; return;}
+            if (!matches.some(card => card.dataset.place)) {
+                pins.forEach(pin => {pin.map = null;});
+                mapElement.hidden = true;
+                status.textContent = 'No verified map pins available for these results.';
+                return;
+            }
+            mapElement.hidden = false;
             try {
                 await ensureMap();
                 const candidates = matches.filter(card => card.dataset.place).filter((card, i, set) => set.findIndex(item => item.dataset.place === card.dataset.place) === i);
@@ -152,16 +248,29 @@
                 else if (count > 1) map.fitBounds(bounds, 50);
                 status.textContent = count ? (count + ' mapped location' + (count === 1 ? '' : 's') + (candidates.length > 25 ? '. Showing up to 25; select any result to locate it.' : '.')) : 'No verified map pins available for these results.';
             } catch {
-                if (token === generation) status.textContent = 'Map unavailable. Use the location list and directions links.';
+                if (token === generation) {
+                    mapElement.hidden = true;
+                    matches.forEach(card => {const button = card.querySelector('.scgc-show-map'); if (button) button.hidden = true;});
+                    status.textContent = 'Map unavailable. Use the location list and directions links.';
+                }
             }
         };
         let debounce;
-        search.addEventListener('input', () => {
-            const query = search.value.trim().toLocaleLowerCase();
-            cards.forEach(card => {card.hidden = !card.textContent.toLocaleLowerCase().includes(query);});
-            noResults.hidden = visible().length > 0 || !cards.length;
+        const changeFilters = () => {
+            generation++;
+            filter();
             clearTimeout(debounce);
-            debounce = setTimeout(refresh, 300);
+            debounce = setTimeout(refresh, 250);
+        };
+        search.addEventListener('input', changeFilters);
+        from?.addEventListener('change', changeFilters);
+        type?.addEventListener('change', changeFilters);
+        reset.addEventListener('click', () => {
+            search.value = '';
+            if (from) from.value = '';
+            if (type) type.value = '';
+            changeFilters();
+            search.focus();
         });
         cards.forEach(card => {
             card.querySelector('.scgc-show-map')?.addEventListener('click', async () => {
