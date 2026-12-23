@@ -2,9 +2,11 @@
 
 A WordPress plugin for food banks to maintain partner agencies and mobile food distribution schedules in one shared location directory.
 
-## Development version (0.3.1)
+## Development version (0.4.0)
 
-- WordPress administration menu with Locations, Distributions, CSV import, Google Maps settings and GitHub update status.
+- Custom, responsive Connect workspace with an overview, separate Locations and Partner agencies directories, and a purpose-built distribution scheduling interface.
+- Server-rendered record search, status filters and pagination; no dashboard framework or extra database tables. Edit records directly in the workspace, with draft/published/hidden controls, map pin verification, and safe trash/restore actions. Existing WordPress custom-post records and shortcodes remain intact.
+- CSV import, map configuration and GitHub update status are available through the same workspace navigation.
 - Admin list columns show partner agency visibility, map link status, distribution dates, and public status.
 - Import up to 100 locations per batch from CSV, preview and skip exact normalized duplicates, and create drafts for staff review without overwriting existing locations.
 - Address-first automatic geocoding and Google Places search with map preview and explicit pin confirmation. Only the Place ID is retained; staff maintain public titles and address details separately.
@@ -29,6 +31,12 @@ A WordPress plugin for food banks to maintain partner agencies and mobile food d
 | `[connect view="agencies"]` | Partner agency locator |
 
 Google Maps calls are billed by Google; configure quotas, billing alerts, restrictions and an appropriate privacy notice. The plugin does not retain Google-provided coordinates or place details in WordPress. Only Place IDs are persisted for map lookup. Review the Google Maps Platform terms for your use.
+
+## Management workspace
+
+Open **Connect** in WordPress. The overview shows location counts, the schedule and shortcodes. Locations are shared with the Partner agencies view; the agency flag controls whether a published, active location is listed publicly. Distributions reuse those locations and have a separate schedule, search, filters and form. Staff can add a location in a separate tab and refresh the distribution's location selector without discarding the form. Existing records remain in their original WordPress storage; no migration is required. Native record screens remain accessible to authorized staff for recovery, but are no longer the primary management interface.
+
+Use the staging site to verify editing an existing agency, creating a draft, publishing a location and a distribution, search/filter/pagination, invalid date feedback, pin confirmation and trash/restore. Locations referenced by a distribution cannot be trashed until reassigned.
 
 ## GitHub testing updates
 

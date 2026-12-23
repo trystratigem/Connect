@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.3.1
+ * Version: 0.4.0
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.3.1';
+    const VERSION = '0.4.0';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -23,7 +23,7 @@ final class SCG_Connect {
         add_action('add_meta_boxes', [self::class, 'boxes']);
         add_action('save_post_' . self::LOCATION, [self::class, 'save'], 10, 2);
         add_action('save_post_' . self::EVENT, [self::class, 'save'], 10, 2);
-        add_action('admin_menu', [self::class, 'menu']);
+        // The custom workspace owns navigation; native record screens remain available for recovery.
         add_filter('manage_' . self::LOCATION . '_posts_columns', [self::class, 'location_columns']);
         add_action('manage_' . self::LOCATION . '_posts_custom_column', [self::class, 'location_column'], 10, 2);
         add_filter('manage_' . self::EVENT . '_posts_columns', [self::class, 'event_columns']);
@@ -39,16 +39,10 @@ final class SCG_Connect {
         foreach ([self::LOCATION => ['Locations', 'Location'], self::EVENT => ['Distributions', 'Distribution']] as $type => $labels) {
             register_post_type($type, [
                 'labels' => ['name' => $labels[0], 'singular_name' => $labels[1], 'add_new_item' => 'Add ' . $labels[1], 'edit_item' => 'Edit ' . $labels[1]],
-                'public' => false, 'show_ui' => true, 'show_in_menu' => 'scgc', 'supports' => ['title'],
+                'public' => false, 'show_ui' => true, 'show_in_menu' => false, 'supports' => ['title'],
                 'show_in_rest' => false, 'map_meta_cap' => true,
             ]);
         }
-    }
-
-    public static function menu() {
-        add_menu_page('Connect', 'Connect', 'edit_posts', 'scgc', [self::class, 'dashboard'], 'dashicons-location-alt', 26);
-        add_submenu_page('scgc', 'Overview', 'Overview', 'edit_posts', 'scgc', [self::class, 'dashboard']);
-        add_submenu_page('scgc', 'Map settings', 'Settings', 'manage_options', 'scgc-settings', [self::class, 'settings_page']);
     }
 
     public static function location_columns($columns) {
@@ -88,16 +82,6 @@ final class SCG_Connect {
         }
     }
 
-    public static function dashboard() {
-        echo '<div class="wrap"><h1>Connect</h1><p>Manage food assistance locations and upcoming distributions.</p><p>';
-        foreach ([self::LOCATION => 'Add a location', self::EVENT => 'Schedule a distribution'] as $type => $label) {
-            echo '<a class="button button-primary" style="margin-right:8px" href="' . esc_url(admin_url('post-new.php?post_type=' . $type)) . '">' . esc_html($label) . '</a>';
-        }
-        echo '</p>';
-        if (current_user_can('manage_options')) echo '<p><a class="button" href="' . esc_url(admin_url('admin.php?page=scgc-import')) . '">Import locations from CSV</a></p>';
-        echo '<h2>Display on your website</h2><p><code>[connect_agencies]</code> — partner agencies</p><p><code>[connect_distributions]</code> — upcoming distributions</p><p><code>[connect]</code> — both, in separate tabs</p></div>';
-    }
-
     public static function settings() {
         register_setting('scgc_settings', self::OPTION, ['type' => 'array', 'sanitize_callback' => static function ($value) {
             return ['key' => sanitize_text_field($value['key'] ?? ''), 'map_id' => sanitize_text_field($value['map_id'] ?? '')];
@@ -120,7 +104,7 @@ final class SCG_Connect {
         add_meta_box('scgc-details', 'Distribution details', [self::class, 'event_box'], self::EVENT, 'normal', 'high');
     }
 
-    private static function meta($id, $key) {
+    public static function meta($id, $key) {
         return get_post_meta($id, '_scgc_' . $key, true);
     }
 
@@ -167,7 +151,7 @@ final class SCG_Connect {
         self::textarea($post, 'notes', 'What neighbors should know');
     }
 
-    private static function timestamp($value) {
+    public static function timestamp($value) {
         if (!$value) return 0;
         $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value, wp_timezone());
         return $date && $date->format('Y-m-d\TH:i') === $value ? $date->getTimestamp() : 0;
@@ -178,9 +162,13 @@ final class SCG_Connect {
             !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['scgc_nonce'])), 'scgc_save') ||
             !current_user_can('edit_post', $id) || wp_is_post_revision($id) || wp_is_post_autosave($id)) return;
         $data = wp_unslash($_POST['scgc']);
+        foreach (self::fields($post->post_type, $data) as $key => $value) update_post_meta($id, $key, wp_slash($value));
+    }
+
+    public static function fields($type, $data) {
         $get = static function ($key) use ($data) { return is_string($data[$key] ?? null) ? $data[$key] : ''; };
         $fields = [];
-        if ($post->post_type === self::LOCATION) {
+        if ($type === self::LOCATION) {
             foreach (['address', 'phone', 'place_id'] as $key) $fields[$key] = sanitize_text_field($get($key));
             foreach (['agency', 'inactive'] as $key) $fields[$key] = $get($key) === '1' ? '1' : '0';
             foreach (['hours', 'services'] as $key) $fields[$key] = sanitize_textarea_field($get($key));
@@ -194,10 +182,12 @@ final class SCG_Connect {
             $fields['registration'] = esc_url_raw($get('registration'), ['https', 'http']);
             $fields['notes'] = sanitize_textarea_field($get('notes'));
         }
-        foreach ($fields as $key => $value) update_post_meta($id, '_scgc_' . $key, $value);
+        $meta = [];
+        foreach ($fields as $key => $value) $meta['_scgc_' . $key] = $value;
+        return $meta;
     }
 
-    private static function assets() {
+    public static function assets() {
         wp_enqueue_style('scgc', plugins_url('assets/connect.css', __FILE__), [], self::VERSION);
         wp_enqueue_script('scgc', plugins_url('assets/connect.js', __FILE__), [], self::VERSION, true);
         $settings = get_option(self::OPTION, []);
@@ -209,7 +199,7 @@ final class SCG_Connect {
         if ($screen && $screen->base === 'post' && $screen->post_type === self::LOCATION) self::assets();
     }
 
-    private static function active($id) {
+    public static function active($id) {
         return get_post_type($id) === self::LOCATION && get_post_status($id) === 'publish' && self::meta($id, 'inactive') !== '1';
     }
 
@@ -248,7 +238,7 @@ final class SCG_Connect {
         echo '</article>';
     }
 
-    private static function expiry($start, $end) {
+    public static function expiry($start, $end) {
         return $end ?: (new DateTimeImmutable('@' . $start))->setTimezone(wp_timezone())->setTime(23, 59, 59)->getTimestamp();
     }
 
@@ -295,6 +285,8 @@ final class SCG_Connect {
     }
 }
 SCG_Connect::init();
+require_once __DIR__ . '/includes/admin.php';
+SCGC_Admin::init();
 require_once __DIR__ . '/includes/import.php';
 SCGC_Import::init();
 require_once __DIR__ . '/includes/updater.php';

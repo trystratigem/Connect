@@ -17,7 +17,6 @@ final class SCGC_Updater {
         add_filter('update_plugins_github.com', [self::class, 'update'], 10, 4);
         add_filter('plugins_api', [self::class, 'information'], 10, 3);
         add_filter('upgrader_source_selection', [self::class, 'source'], 10, 4);
-        add_action('admin_menu', [self::class, 'menu']);
         add_filter('plugin_action_links_' . self::$plugin, [self::class, 'links']);
         add_action('admin_post_scgc_check_updates', [self::class, 'check']);
     }
@@ -27,10 +26,6 @@ final class SCGC_Updater {
             $links[] = '<a href="' . esc_url(admin_url('admin.php?page=scgc-updates')) . '">Updates</a>';
         }
         return $links;
-    }
-
-    public static function menu() {
-        add_submenu_page('scgc', 'Connect updates', 'Updates', 'update_plugins', 'scgc-updates', [self::class, 'page']);
     }
 
     private static function request($url, $limit) {
@@ -162,6 +157,7 @@ final class SCGC_Updater {
             !version_compare(self::header($file, 'Version'), SCG_Connect::VERSION, '>') ||
             !$wp_filesystem->is_file(trailingslashit($source) . 'includes/updater.php') ||
             !$wp_filesystem->is_file(trailingslashit($source) . 'includes/import.php') ||
+            !$wp_filesystem->is_file(trailingslashit($source) . 'includes/admin.php') ||
             !$wp_filesystem->is_file(trailingslashit($source) . 'assets/connect.js')) {
             return new WP_Error('scgc_package', 'The downloaded package is not a valid newer Connect build.');
         }

@@ -37,6 +37,7 @@
         const preview = document.getElementById('scgc-place-preview');
         const lookup = document.getElementById('scgc-geocode');
         const confirm = document.getElementById('scgc-confirm-place');
+        const pinConfirmed = document.getElementById('scga-pin-confirmed');
         let revision = 0;
         let marker, map, candidate;
         let lastAddress = address.value.trim();
@@ -46,6 +47,7 @@
             candidate = null;
             confirm.hidden = true;
             input.value = '';
+            if (pinConfirmed) pinConfirmed.value = '0';
             if (marker) marker.map = null;
             preview.hidden = true;
         };
@@ -106,6 +108,7 @@
         confirm.addEventListener('click', () => {
             if (!candidate) return;
             input.value = candidate;
+            if (pinConfirmed) pinConfirmed.value = '1';
             candidate = null;
             confirm.hidden = true;
             status.textContent = 'Map pin confirmed. Save or publish this location to apply.';

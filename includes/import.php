@@ -7,9 +7,7 @@ final class SCGC_Import {
     private const FIELDS = ['name', 'address', 'agency', 'phone', 'hours', 'services'];
 
     public static function init() {
-        add_action('admin_menu', static function () {
-            add_submenu_page('scgc', 'Import locations', 'Import locations', 'manage_options', 'scgc-import', [self::class, 'page']);
-        });
+        // Registered by the Connect workspace.
     }
 
     private static function key($name, $address) {
@@ -123,6 +121,6 @@ final class SCGC_Import {
                 submit_button(sprintf('Create %d draft location(s)', $valid), 'primary', 'scgc_confirm');
             }
         }
-        echo '</form><p><a href="' . esc_url(admin_url('edit.php?post_type=' . SCG_Connect::LOCATION)) . '">View locations</a></p></div>';
+        echo '</form><p><a href="' . esc_url(admin_url('admin.php?page=scgc-locations')) . '">View locations</a></p></div>';
     }
 }
