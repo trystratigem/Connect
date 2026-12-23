@@ -2,7 +2,8 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.2.0
+ * Version: 0.3.0
+ * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
  * Requires PHP: 8.0
@@ -12,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.2.0';
+    const VERSION = '0.3.0';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -296,3 +297,5 @@ final class SCG_Connect {
 SCG_Connect::init();
 require_once __DIR__ . '/includes/import.php';
 SCGC_Import::init();
+require_once __DIR__ . '/includes/updater.php';
+SCGC_Updater::init(__FILE__);

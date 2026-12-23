@@ -2,9 +2,9 @@
 
 A WordPress plugin for food banks to maintain partner agencies and mobile food distribution schedules in one shared location directory.
 
-## Development version (0.2.0)
+## Development version (0.3.0)
 
-- WordPress administration menu with Locations, Distributions, CSV import and Google Maps settings.
+- WordPress administration menu with Locations, Distributions, CSV import, Google Maps settings and GitHub update status.
 - Admin list columns show partner agency visibility, map link status, distribution dates, and public status.
 - Import up to 100 locations per batch from CSV, preview and skip exact normalized duplicates, and create drafts for staff review without overwriting existing locations.
 - Address-first automatic geocoding and Google Places search with map preview and explicit pin confirmation. Only the Place ID is retained; staff maintain public titles and address details separately.
@@ -29,6 +29,14 @@ A WordPress plugin for food banks to maintain partner agencies and mobile food d
 | `[connect view="agencies"]` | Partner agency locator |
 
 Google Maps calls are billed by Google; configure quotas, billing alerts, restrictions and an appropriate privacy notice. The plugin does not retain Google-provided coordinates or place details in WordPress. Only Place IDs are persisted for map lookup. Review the Google Maps Platform terms for your use.
+
+## GitHub testing updates
+
+The 0.3.0 testing installer uses the public `trystratigem/Connect` repository's dedicated `testing` branch. Install the packaged ZIP once under `wp-content/plugins/connect/`. After activation, visit Connect → Updates to check the available build and click **Check for updates now** to refresh the WordPress plugin update screen. Apply updates through Plugins or Dashboard → Updates. WordPress's native automatic-update setting is optional; leave it disabled for manual review if preferred. No token or webhook is needed.
+
+The updater compares numeric version headers, checks PHP and WordPress compatibility, resolves the branch to an immutable Git commit before downloading, and keeps the plugin in its existing directory. A testing update is published by committing a new higher version (both the header and VERSION constant) to the testing branch. Edits with the same version are not offered as updates. The site must be able to reach GitHub, raw.githubusercontent.com and codeload.github.com over HTTPS. Normal update polling is not instant; use Check for updates now for immediate refresh.
+
+Protect the testing branch and restrict write access, since its versioned code is trusted by WordPress. Test update installation, folder preservation, database settings, and rollback on staging before considering production distribution.
 
 ## Import locations
 
