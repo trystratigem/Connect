@@ -18,7 +18,15 @@ final class SCGC_Updater {
         add_filter('plugins_api', [self::class, 'information'], 10, 3);
         add_filter('upgrader_source_selection', [self::class, 'source'], 10, 4);
         add_action('admin_menu', [self::class, 'menu']);
+        add_filter('plugin_action_links_' . self::$plugin, [self::class, 'links']);
         add_action('admin_post_scgc_check_updates', [self::class, 'check']);
+    }
+
+    public static function links($links) {
+        if (current_user_can('update_plugins')) {
+            $links[] = '<a href="' . esc_url(admin_url('admin.php?page=scgc-updates')) . '">Updates</a>';
+        }
+        return $links;
     }
 
     public static function menu() {
@@ -187,6 +195,9 @@ final class SCGC_Updater {
         if (!current_user_can('update_plugins')) return;
         $release = self::release();
         echo '<div class="wrap"><h1>Connect updates</h1><p>Development builds are delivered from the GitHub testing branch. Use this channel on a staging site only.</p>';
+        if (empty($release['error']) && self::compatible($release) && version_compare($release['version'], SCG_Connect::VERSION, '>')) {
+            echo '<div class="notice notice-info inline"><p>A newer testing build is available. Check for updates, then install it from the Plugins screen.</p></div>';
+        }
         echo '<table class="widefat striped" style="max-width:700px"><tbody>';
         printf('<tr><th>Installed version</th><td>%s</td></tr>', esc_html(SCG_Connect::VERSION));
         echo '<tr><th>Update channel</th><td><a href="https://github.com/trystratigem/Connect/tree/testing" target="_blank" rel="noopener noreferrer">GitHub / testing</a></td></tr>';
