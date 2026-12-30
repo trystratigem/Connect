@@ -125,3 +125,12 @@ body.connect-screen .wrap.scgc-admin {margin:0;max-width:none;width:100%}
 .scgc-admin .scga-filters {flex-wrap:wrap}
 .scgc-admin [hidden] {display:none!important}
 .scgc-admin .scga-notice.notice-error {background:#fff1ed;color:#852719}
+
+.connect-screen .scgc-admin .scga-main {background:transparent;border:0;padding-inline:clamp(12px,2vw,32px)}
+.connect-screen .scga-nav {background:white}
+.scga-upcoming {display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--scga-border);padding-block:8px}
+.scga-upcoming .scga-event {flex:1 1 260px;border:0}
+body.connect-screen .scga-main>.wrap {background:transparent;border:0;border-radius:0;padding:0}
+body.connect-screen .scga-main>.wrap pre {padding:14px;background:white}
+.scgc-admin .scga-upcoming .scga-inline-form {margin:0}
+@media (max-width:782px) {#scga-dates {position:static}}

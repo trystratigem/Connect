@@ -51,3 +51,9 @@
 .scgc-connect .scgc-card:focus-within {background:#f2fbf7}
 .scgc-connect .scgc-services {font-weight:600;color:#086451}
 @media(min-width:761px){.scgc-connect .scgc-map-column {position:sticky;top:24px}}
+
+.scgc-connect .scgc-panel:has(.scgc-scheduling) :is(.scgc-toolbar,.scgc-result-count,.scgc-map-column) {display:none}
+.scgc-connect .scgc-panel:has(.scgc-scheduling) .scgc-layout {display:block}
+.scgc-connect .scgc-scheduling {margin:0;padding:24px;background:#eff8f4;color:#164d41;font-size:1.1em;border-radius:12px}
+.scgc-connect .scgc-map.mapboxgl-map {height:clamp(320px,58vh,660px)}
+.scgc-connect .mapboxgl-map canvas {max-width:none}

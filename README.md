@@ -1,49 +1,28 @@
-## 0.5.0
+# Connect 0.6.0
 
-In Distributions, open Monthly date editor to move published events, including past dates. Change each date directly in the table and save once per page. This replaces the original schedule. Times follow the site timezone. Use the individual editor to change times or registration instructions.
+Connect manages partner agencies and mobile food distributions in WordPress. Each partner has its own address. Open Distributions → Distribution locations to manage reusable stops. Existing distribution links remain valid.
 
-In Locations, filter by partner agency or distribution site. Locations outside the partner directory count as distribution sites. Check the distribution site box for dual-use partners. Set checklist choices under Settings. Import accepts a CSV file or pasted text and includes a downloadable example. Preview before creating drafts.
+## Schedule next month
 
-The food finder uses the existing Google Maps integration. The agency service filter matches individual checklist entries. Older text remains searchable.
-# Connect
+In Distributions → Monthly date editor, enter dates only for events you want to repeat. Publish new dates once per page. Originals remain scheduled. To correct an existing date, use Edit details. Cancel moves a distribution to Trash. An hourly WordPress task trashes published distributions two days after their end, using the site timezone. Keep WordPress Trash enabled for recoverable cleanup. The public finder hides events when they end.
 
-A WordPress plugin for food banks to maintain partner agencies and mobile food distribution schedules in one shared location directory.
+## Import
 
-## Development version (0.5.0)
+Use Connect → Import and preview before confirming. Each CSV uses the WordPress site timezone. Set it to America/New_York for Florida. Publish draft sites first, then publish the distributions in the Unpublished list. Existing stops are matched by directory, name and address. The same site and start time are skipped on repeat import.
 
-- Custom, responsive Connect workspace with an overview, separate Locations and Partner agencies directories, and a purpose-built distribution scheduling interface.
-- Server-rendered record search, status filters and pagination; no dashboard framework or extra database tables. Edit records directly in the workspace, with draft/published/hidden controls, map pin verification, and safe trash/restore actions. Existing WordPress custom-post records and shortcodes remain intact.
-- CSV import, map configuration and GitHub update status are available through the same workspace navigation.
-- Admin list columns show partner agency visibility, map link status, distribution dates, and public status.
-- Import up to 100 locations per batch from CSV, preview and skip exact normalized duplicates, and create drafts for staff review without overwriting existing locations.
-- Address-first automatic geocoding and Google Places search with map preview and explicit pin confirmation. Only the Place ID is retained; staff maintain public titles and address details separately.
-- Reusable locations, independent agency visibility and temporary location closures.
-- Distribution dates, types, registration URLs, notes, and automatic date-based hiding.
-- Separate responsive public list/map interfaces, with a combined two-tab option. The distribution view includes date and type filters, and both views show result counts and a reset action.
-- Public lists remain usable without Google Maps. Map display resolves up to 25 unique matching locations initially, with additional locations available by selection.
+Partner example:
 
-## Setup on a staging site
+    name,address,agency,phone,hours,services,eligibility
+    Community Pantry,"12 Oak St, Queens NY 11368",yes,212-555-0100,Mon 9 AM–noon,Pantry,Open to everyone
 
-1. Download the repository as a ZIP and upload via Plugins → Add New → Upload Plugin. Activate Connect.
-2. Open Connect → Settings. Configure billing-enabled Google Maps JavaScript API, Places API (New), and Geocoding API with a website/referrer-restricted browser API key. Add a JavaScript map ID for production.
-3. Open Connect → Locations, add a location, enter the public title and complete street address, and leave the address field to look it up. Confirm the pin after reviewing the map. Alternatively search for the organization. Enable partner agency visibility if desired and publish.
-4. Schedule a distribution using that saved location, with dates in the WordPress site timezone.
-5. Add a shortcode to a page or Elementor Shortcode widget:
+Distribution example:
 
-| Shortcode | View |
-| --- | --- |
-| `[connect_agencies]` | Partner agency locator |
-| `[connect_distributions]` | Upcoming mobile distributions |
-| `[connect]` | Both views, independently displayed in tabs |
-| `[connect view="agencies"]` | Partner agency locator |
+    name,address,agency,date,start,end,type
+    Community Center,"12 Oak St, Queens NY 11368",no,2027-01-10,09:00,11:00,Mobile distribution
 
-Google Maps calls are billed by Google; configure quotas, billing alerts, restrictions and an appropriate privacy notice. The plugin does not retain Google-provided coordinates or place details in WordPress. Only Place IDs are persisted for map lookup. Review the Google Maps Platform terms for your use.
+## Maps
 
-## Management workspace
-
-Open **Connect** in WordPress. The overview shows location counts, the schedule and shortcodes. Locations are shared with the Partner agencies view; the agency flag controls whether a published, active location is listed publicly. Distributions reuse those locations and have a separate schedule, search, filters and form. Staff can add a location in a separate tab and refresh the distribution's location selector without discarding the form. Existing records remain in their original WordPress storage; no migration is required. Native record screens remain accessible to authorized staff for recovery, but are no longer the primary management interface.
-
-Use the staging site to verify editing an existing agency, creating a draft, publishing a location and a distribution, search/filter/pagination, invalid date feedback, pin confirmation and trash/restore. Locations referenced by a distribution cannot be trashed until reassigned.
+In Settings, enter a URL-restricted public Mapbox token to use Mapbox GL JS and address search on the front end. Published street addresses are sent to Mapbox. Limit the token to your domains. The Google integration is used when the token field is empty.
 
 ## GitHub testing updates
 

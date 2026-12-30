@@ -5,7 +5,7 @@ defined('ABSPATH') || exit;
 final class SCGC_Admin {
     private const PAGES = [
         'scgc' => 'Overview',
-        'scgc-locations' => 'Locations',
+        'scgc-locations' => 'Distribution locations',
         'scgc-agencies' => 'Partner agencies',
         'scgc-distributions' => 'Distributions',
         'scgc-import' => 'Import',
@@ -33,6 +33,10 @@ final class SCGC_Admin {
     public static function menu() {
         add_menu_page('Connect', 'Connect', 'edit_posts', 'scgc', [self::class, 'render'], 'dashicons-location-alt', 26);
         foreach (self::PAGES as $page => $label) {
+            if ($page === 'scgc-locations') {
+                add_submenu_page('', $label, $label, self::capability($page), $page, [self::class,'render']);
+                continue;
+            }
             add_submenu_page('scgc', $label, $label, self::capability($page), $page, [self::class, 'render']);
         }
     }
@@ -82,14 +86,16 @@ final class SCGC_Admin {
         if ($page === 'scgc-distributions' && self::query('edit') !== '') {
             wp_localize_script('scgc-admin', 'SCGA_LOCATIONS', ['url' => admin_url('admin-ajax.php'), 'nonce' => wp_create_nonce('scgc_workspace_locations')]);
         }
-        if (in_array($page, ['scgc-locations', 'scgc-agencies'], true) && self::query('edit') !== '') SCG_Connect::assets();
+        if (in_array($page, ['scgc-locations', 'scgc-agencies'], true) && self::query('edit') !== '' && empty(get_option(SCG_Connect::OPTION, [])['mapbox'])) SCG_Connect::assets();
     }
 
     private static function header($page) {
         echo '<div class="wrap scgc-admin"><header class="scga-header"><div class="scga-brand"><span class="dashicons dashicons-location-alt" aria-hidden="true"></span><span>Connect</span></div><span class="scga-version">v' . esc_html(SCG_Connect::VERSION) . '</span></header><nav class="scga-nav" aria-label="Connect">';
         foreach (self::PAGES as $slug => $label) {
+            if ($slug === 'scgc-locations') continue;
+            $active = $page === 'scgc-locations' ? 'scgc-distributions' : $page;
             if (!current_user_can(self::capability($slug))) continue;
-            printf('<a href="%s"%s>%s</a>', esc_url(self::url($slug)), $slug === $page ? ' aria-current="page"' : '', esc_html($label));
+            printf('<a href="%s"%s>%s</a>', esc_url(self::url($slug)), $slug === $active ? ' aria-current="page"' : '', esc_html($label));
         }
         echo '</nav><main class="scga-main">';
     }
@@ -170,27 +176,35 @@ final class SCGC_Admin {
         echo '<div class="scga-heading">';
         self::heading('Food assistance workspace', 'Manage partner agencies and schedule mobile food distributions from one place.');
         echo '<div class="scga-actions">';
-        if (self::can_create(SCG_Connect::LOCATION)) self::button('Add location', self::url('scgc-locations', ['edit' => 'new']));
+        if (self::can_create(SCG_Connect::LOCATION)) self::button('Add partner agency', self::url('scgc-agencies', ['edit'=>'new']));
+        if (self::can_create(SCG_Connect::LOCATION)) self::button('Add distribution location', self::url('scgc-locations', ['edit' => 'new']));
         if (self::can_create(SCG_Connect::EVENT)) self::button('Schedule distribution', self::url('scgc-distributions', ['edit' => 'new']), true);
         echo '</div></div>';
         $next = self::upcoming_query();
         $stats = [
-            ['Published locations', self::tally(SCG_Connect::LOCATION), 'scgc-locations', 'dashicons-location-alt'],
+            ['Distribution locations', self::tally(SCG_Connect::LOCATION, [['relation'=>'OR', ['key'=>'_scgc_agency','compare'=>'NOT EXISTS'], ['key'=>'_scgc_agency','value'=>'1','compare'=>'!=']]]), 'scgc-locations', 'dashicons-location-alt'],
             ['Listed partner agencies', self::tally(SCG_Connect::LOCATION, [['key' => '_scgc_agency', 'value' => '1'], ['relation' => 'OR', ['key' => '_scgc_inactive', 'compare' => 'NOT EXISTS'], ['key' => '_scgc_inactive', 'value' => '1', 'compare' => '!=']]]), 'scgc-agencies', 'dashicons-groups'],
             ['Scheduled distributions', $next->found_posts, 'scgc-distributions', 'dashicons-calendar-alt'],
             ['Locations missing map pins', self::tally(SCG_Connect::LOCATION, [['relation' => 'OR', ['key' => '_scgc_place_id', 'compare' => 'NOT EXISTS'], ['key' => '_scgc_place_id', 'value' => '']]]), 'scgc-locations', 'dashicons-location'],
         ];
+        if (!empty(get_option(SCG_Connect::OPTION, [])['mapbox'])) {
+            $stats[3] = ['Published distributions', self::tally(SCG_Connect::EVENT), 'scgc-distributions', 'dashicons-calendar'];
+        }
         echo '<div class="scga-stats">';
         foreach ($stats as $item) printf('<a class="scga-stat" href="%s"><span class="dashicons %s" aria-hidden="true"></span><strong>%s</strong><span>%s</span></a>', esc_url(self::url($item[2])), esc_attr($item[3]), esc_html(number_format_i18n($item[1])), esc_html($item[0]));
         echo '</div><div class="scga-dashboard"><section class="scga-panel"><div class="scga-panel-heading"><h2>Upcoming distributions</h2>';
         self::button('View schedule', self::url('scgc-distributions'));
         echo '</div>';
-        if (!$next->posts) echo '<p class="scga-empty">No upcoming distributions. Schedule one to get started.</p>';
+        if (!$next->posts) echo '<p class="scga-empty">We’re working on scheduling upcoming distributions. Please check back soon.</p>';
         foreach ($next->posts as $event) {
             if (!current_user_can('edit_post', $event->ID)) continue;
             $start = (int) SCG_Connect::meta($event->ID, 'start');
             $location = (int) SCG_Connect::meta($event->ID, 'location');
-            printf('<a class="scga-event" href="%s"><span class="scga-calendar"><span>%s</span><strong>%s</strong></span><span><strong>%s</strong><span class="scga-muted">%s · %s</span></span><span class="scga-muted">%s</span></a>', esc_url(self::url('scgc-distributions', ['edit' => $event->ID])), esc_html(wp_date('M', $start)), esc_html(wp_date('j', $start)), esc_html($event->post_title), esc_html(($location ? get_the_title($location) : '') ?: 'Location not selected'), esc_html(wp_date('g:i a', $start)), esc_html(self::status($event)));
+            echo '<div class="scga-upcoming">';
+            printf('<a class="scga-event"  href="%s"><span class="scga-calendar"><span>%s</span><strong>%s</strong></span><span><strong>%s</strong><span class="scga-muted">%s · %s</span></span><span class="scga-muted">%s</span></a>', esc_url(self::url('scgc-distributions', ['edit' => $event->ID])), esc_html(wp_date('M', $start)), esc_html(wp_date('j', $start)), esc_html($event->post_title), esc_html(($location ? get_the_title($location) : '') ?: 'Location not selected'), esc_html(wp_date('g:i a', $start)), esc_html(self::status($event)));
+            self::button('Edit details', self::url('scgc-distributions', ['edit'=>$event->ID]));
+            if (current_user_can('delete_post',$event->ID) && EMPTY_TRASH_DAYS) self::action_form('trash',$event->ID,'scgc-distributions','Cancel');
+            echo '</div>';
         }
         echo '</section><section class="scga-panel"><h2>Website shortcodes</h2><p class="scga-muted">Place these in an Elementor Shortcode widget or a WordPress page.</p>';
         foreach (['[connect_agencies]' => 'Partner agency locator', '[connect_distributions]' => 'Mobile distribution calendar', '[connect]' => 'Both views'] as $shortcode => $label) {
@@ -234,7 +248,8 @@ final class SCGC_Admin {
             $start = (int) SCG_Connect::meta($id, 'start');
             $end = (int) SCG_Connect::meta($id, 'end');
             if (!is_string($date) || !$start || ($_POST['original'][$id] ?? '') !== "$start/$end") wp_die('Schedule changed. Reload and review your dates.');
-            if ($date === wp_date('Y-m-d', $start)) continue;
+            if ($date === '' || $date === wp_date('Y-m-d', $start)) continue;
+            if ($date < wp_date('Y-m-d')) wp_die('Choose today or a future date for the new distribution.');
             $next = SCG_Connect::timestamp($date . wp_date('\TH:i', $start));
             if (!$next) wp_die('Invalid start date or local time.');
             $finish = 0;
@@ -244,10 +259,20 @@ final class SCGC_Admin {
                 $finish = SCG_Connect::timestamp($last->format('Y-m-d') . wp_date('\TH:i', $end));
                 if (!$finish || $finish < $next) wp_die('Invalid end time. Check the distribution.');
             }
-            $changes[$id] = [$next, $finish];
+            $location = (int) SCG_Connect::meta($id, 'location');
+            if (!self::can_create(SCG_Connect::EVENT) || !self::can_publish(SCG_Connect::EVENT) || !SCG_Connect::active($location)) wp_die('Check publishing access and location status.');
+            if (SCG_Connect::expiry($next, $finish) < time()) wp_die('Choose a date that has not ended.');
+            $key = "$location/$next";
+            if (isset($changes[$key]) || SCG_Connect::scheduled($location,$next)) wp_die('This site already has a distribution at that time. Review your dates.');
+            $changes[$key] = [$post, $next, $finish];
         }
-        foreach ($changes as $id => [$next, $finish]) {
-            if (is_wp_error(wp_update_post(['ID' => $id, 'meta_input' => ['_scgc_start' => $next, '_scgc_end' => $finish]], true))) wp_die('Save interrupted. Reload to check which dates were saved.');
+        foreach ($changes as [$source, $next, $finish]) {
+            $meta = ['_scgc_start'=>$next, '_scgc_end'=>$finish];
+            foreach (['location', 'type', 'registration', 'required', 'notes'] as $field) {
+                $meta['_scgc_' . $field] = SCG_Connect::meta($source->ID, $field);
+            }
+            $result = wp_insert_post(wp_slash(['post_type'=>SCG_Connect::EVENT, 'post_title'=>$source->post_title, 'post_status'=>'publish', 'meta_input'=>$meta]), true);
+            if (is_wp_error($result) || !$result) wp_die('Save interrupted. Reload before adding remaining dates.');
         }
         $back = wp_get_referer() ?: self::url('scgc-distributions', ['status'=>'publish']);
         wp_safe_redirect(add_query_arg('moved', count($changes), $back));
@@ -261,8 +286,6 @@ final class SCGC_Admin {
         $filter = self::query('status', $is_event ? 'upcoming' : 'all');
         $options = $is_event ? ['publish'=>'Monthly date editor', 'upcoming' => 'Scheduled / upcoming', 'all' => 'All records', 'unpublished' => 'Unpublished', 'trash' => 'Trash'] : ['all' => 'All records', 'publish' => 'Published', 'unpublished' => 'Unpublished', 'hidden' => 'Hidden', 'unmapped' => 'Needs map pin', 'trash' => 'Trash'];
         if (!isset($options[$filter])) $filter = $is_event ? 'upcoming' : 'all';
-        $site = $page === 'scgc-locations' ? self::query('site') : '';
-        if ($site === 'partners') $agency = true;
         $search = self::query('q');
         $paged = max(1, absint(self::query('scga_p', '1')));
         $args = self::editable_args($type);
@@ -273,7 +296,7 @@ final class SCGC_Admin {
         if ($filter === 'trash') $args['post_status'] = 'trash';
         elseif ($filter === 'unpublished') $args['post_status'] = array_values(array_diff($args['post_status'], ['publish']));
         elseif (in_array($filter, ['publish', 'hidden', 'upcoming'], true)) $args['post_status'] = 'publish';
-        if ($site === 'sites') $meta[] = ['relation'=>'OR', ['key'=>'_scgc_agency','compare'=>'NOT EXISTS'], ['key'=>'_scgc_agency','value'=>'1','compare'=>'!='], ['key'=>'_scgc_site','value'=>'1']];
+        if ($page === 'scgc-locations') $meta[] = ['relation'=>'OR', ['key'=>'_scgc_agency','compare'=>'NOT EXISTS'], ['key'=>'_scgc_agency','value'=>'1','compare'=>'!=']];
         if ($agency) $meta[] = ['key' => '_scgc_agency', 'value' => '1'];
         if ($filter === 'hidden') $meta[] = ['key' => '_scgc_inactive', 'value' => '1'];
         if ($filter === 'unmapped') $meta[] = ['relation' => 'OR', ['key' => '_scgc_place_id', 'compare' => 'NOT EXISTS'], ['key' => '_scgc_place_id', 'value' => '']];
@@ -292,43 +315,40 @@ final class SCGC_Admin {
         echo '<div class="scga-heading">';
         self::heading(self::PAGES[$page], $is_event ? 'Schedule and manage mobile food distributions.' : ($agency ? 'Locations shown in the partner agency locator.' : 'Reusable locations for agencies and mobile distributions.'));
         echo '<div class="scga-actions">';
+        if ($is_event) self::button('Distribution locations', self::url('scgc-locations'));
+        if ($page === 'scgc-locations') self::button('Back to distributions', self::url('scgc-distributions'));
         if ($is_event) self::button('Monthly date editor', self::url($page, ['status'=>'publish']));
-        if (!$is_event && current_user_can('manage_options')) self::button('Import CSV', self::url('scgc-import'));
-        if (self::can_create($type)) self::button($is_event ? 'Schedule distribution' : ($agency ? 'Add agency' : 'Add location'), self::url($page, ['edit' => 'new']), true);
+        if (current_user_can('manage_options')) self::button('Import CSV', self::url('scgc-import'));
+        if (self::can_create($type)) self::button($is_event ? 'Schedule distribution' : ($agency ? 'Add agency' : 'Add distribution location'), self::url($page, ['edit' => 'new']), true);
         echo '</div></div>';
         self::notice();
         echo '<section class="scga-panel scga-records"><form class="scga-filters" action="' . esc_url(admin_url('admin.php')) . '" method="get"><input type="hidden" name="page" value="' . esc_attr($page) . '"><label class="scga-search"><span class="screen-reader-text">Search records</span><input type="search" name="q" value="' . esc_attr($search) . '" placeholder="' . esc_attr($is_event ? 'Search name or location' : 'Search name or address') . '"></label><label><span class="screen-reader-text">Filter status</span><select name="status">';
-        if ($page === 'scgc-locations') {
-            echo '</select></label><label>Type <select name="site">';
-            foreach ([''=>'All locations','partners'=>'Partner agencies','sites'=>'Distribution sites'] as $key=>$label) printf('<option value="%s"%s>%s</option>', $key, selected($site,$key,false), $label);
-            echo '</select></label><label><span class="screen-reader-text">Status</span><select name="status">';
-        }
         foreach ($options as $value => $label) printf('<option value="%s"%s>%s</option>', esc_attr($value), selected($filter, $value, false), esc_html($label));
         echo '</select></label><button class="scga-button" type="submit">Filter</button>';
         if ($search !== '') self::button('Clear', self::url($page, ['status' => $filter]));
         printf('<span class="scga-record-count">%s records</span></form>', esc_html(number_format_i18n($results->found_posts)));
         $bulk = $is_event && $filter === 'publish';
         if ($bulk) {
-            if (self::query('moved') !== '') echo '<p role="status">Dates updated: ' . absint(self::query('moved')) . '</p>';
+            if (self::query('moved') !== '') echo '<p role="status">New distributions published: ' . absint(self::query('moved')) . '</p>';
             echo '<form id="scga-dates" method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="scgc_dates">';
             wp_nonce_field('scgc_dates');
-            echo '<p>Change dates below, including past events. Saving moves the original events and keeps their times and number of days. Save before changing pages.</p><button class="scga-button">Save dates on this page</button></form>';
+            echo '<p>Pick a new date for each distribution you want to repeat. Blank rows are skipped. Original dates stay published. Copies keep the times, instructions and registration links.</p><button class="scga-button">Publish new dates</button></form>';
         }
-        if (!$results->posts) echo '<div class="scga-empty"><span class="dashicons dashicons-search" aria-hidden="true"></span><h3>No records found</h3><p>Try a different search or add a new record.</p></div>';
+        if (!$results->posts && $is_event && $filter === 'upcoming' && !$search) echo '<p class="scga-empty">We’re working on scheduling upcoming distributions. Please check back soon.</p>';
+        elseif (!$results->posts) echo '<div class="scga-empty"><span class="dashicons dashicons-search" aria-hidden="true"></span><h3>No records found</h3><p>Try a different search or add a new record.</p></div>';
         else {
             echo '<div class="scga-table-scroll"><table class="scga-table"><thead><tr><th>Name</th><th>' . ($is_event ? 'Schedule' : 'Address') . '</th><th>' . ($is_event ? 'Location' : 'Map pin') . '</th><th>Status</th><th><span class="screen-reader-text">Actions</span></th></tr></thead><tbody>';
             foreach ($results->posts as $post) {
                 if (!current_user_can('edit_post', $post->ID)) continue;
                 $id = $post->ID;
                 echo '<tr><td><strong>' . esc_html($post->post_title ?: '(Untitled)') . '</strong>';
-                if (!$is_event && SCG_Connect::meta($id, 'agency') === '1') echo '<span class="scga-subline">Partner agency</span>';
                 if ($is_event && SCG_Connect::meta($id, 'type')) echo '<span class="scga-subline">' . esc_html(SCG_Connect::meta($id, 'type')) . '</span>';
                 echo '</td><td>';
                 if ($is_event) {
                     $start = (int) SCG_Connect::meta($id, 'start');
                     if ($bulk && $start) {
                         $end = (int) SCG_Connect::meta($id, 'end');
-                        printf('<input form="scga-dates" type="hidden" name="original[%d]" value="%d/%d"><input form="scga-dates" aria-label="%s" type="date" required name="dates[%d]" value="%s"><br>%s', $id,$start,$end,esc_attr($post->post_title),$id,wp_date('Y-m-d',$start),esc_html(wp_date('g:i a',$start) . ($end ? ' – ' . wp_date('M j, g:i a',$end) : '')));
+                        printf('<input form="scga-dates" type="hidden" name="original[%d]" value="%d/%d"><input form="scga-dates" aria-label="%s" type="date" name="dates[%d]" min="%s"><br>%s', $id,$start,$end,esc_attr($post->post_title),$id,wp_date('Y-m-d'),esc_html(wp_date('M j, Y · g:i a',$start) . ($end ? ' – ' . wp_date('M j, g:i a',$end) : '')));
                     } else echo esc_html($start ? wp_date('M j, Y · g:i a', $start) : 'Not scheduled');
                 } else echo esc_html(SCG_Connect::meta($id, 'address') ?: 'Not entered');
                 echo '</td><td>';
@@ -346,9 +366,9 @@ final class SCGC_Admin {
         }
         if ($results->max_num_pages > 1) {
             echo '<nav class="scga-pagination" aria-label="Record pages">';
-            if ($paged > 1) self::button('Previous', self::url($page, ['site' => $site, 'q' => $search, 'status' => $filter, 'scga_p' => $paged - 1]));
+            if ($paged > 1) self::button('Previous', self::url($page, ['q' => $search, 'status' => $filter, 'scga_p' => $paged - 1]));
             printf('<span>Page %d of %d</span>', $paged, $results->max_num_pages);
-            if ($paged < $results->max_num_pages) self::button('Next', self::url($page, ['site' => $site, 'q' => $search, 'status' => $filter, 'scga_p' => $paged + 1]));
+            if ($paged < $results->max_num_pages) self::button('Next', self::url($page, ['q' => $search, 'status' => $filter, 'scga_p' => $paged + 1]));
             echo '</nav>';
         }
         echo '</section>';
@@ -379,7 +399,7 @@ final class SCGC_Admin {
 
     private static function stored($type, $id) {
         $values = [];
-        $keys = $type === SCG_Connect::LOCATION ? ['address','place_id','agency','inactive','phone','hours','services','eligibility','site'] : ['location','start','end','type','registration','notes','required'];
+        $keys = $type === SCG_Connect::LOCATION ? ['address','place_id','agency','inactive','phone','hours','services','eligibility'] : ['location','start','end','type','registration','notes','required'];
         foreach ($keys as $key) {
             $value = $id ? SCG_Connect::meta($id, $key) : '';
             if (in_array($key, ['start', 'end'], true) && $value) $value = wp_date('Y-m-d\TH:i', (int) $value);
@@ -396,6 +416,10 @@ final class SCGC_Admin {
         $post = $id ? get_post($id) : null;
         if ($raw !== 'new' && !$id) wp_die('Invalid record.');
         if ($id && (!$post || $post->post_type !== $type || $post->post_status === 'trash' || !current_user_can('edit_post', $id))) wp_die('You do not have permission to edit this record.');
+        if (!$is_event && $id && (SCG_Connect::meta($id, 'agency') === '1') !== ($page === 'scgc-agencies')) {
+            wp_safe_redirect(self::url(SCG_Connect::meta($id,'agency') === '1' ? 'scgc-agencies' : 'scgc-locations', ['edit'=>$id]));
+            exit;
+        }
         if (!$id && !self::can_create($type)) wp_die('You cannot create this record.');
         $values = self::stored($type, $id);
         if (!$id && $page === 'scgc-agencies') $values['agency'] = '1';
@@ -422,7 +446,7 @@ final class SCGC_Admin {
         wp_nonce_field('scgc_record_save_' . $type . '_' . $id);
         echo '<div class="scga-editor-main">';
         self::section($is_event ? 'Distribution details' : 'Location details');
-        printf('<label class="scga-field"><span>%s</span><input type="text" name="title" value="%s" required></label>', $is_event ? 'Distribution name' : 'Location name', esc_attr($title));
+        printf('<label class="scga-field"><span>%s</span><input type="text" name="title" value="%s" required></label>', $is_event ? 'Distribution name' : ($page === 'scgc-agencies' ? 'Agency name' : 'Distribution location name'), esc_attr($title));
         if ($is_event) self::event_fields($values);
         else self::location_fields($values);
         echo '</div><aside class="scga-editor-side">';
@@ -435,7 +459,6 @@ final class SCGC_Admin {
         foreach ($choices as $value => $label) printf('<option value="%s"%s>%s</option>', esc_attr($value), selected($status, $value, false), esc_html($label));
         echo '</select></label>';
         if (!$is_event) {
-            printf('<label class="scga-check"><input type="checkbox" name="scgc[agency]" value="1"%s><span><strong>Partner agency</strong><span>Show in the agency locator when published.</span></span></label>', checked($values['agency'], '1', false));
             printf('<label class="scga-check"><input type="checkbox" name="scgc[inactive]" value="1"%s><span><strong>Temporarily hidden</strong><span>Hide this location and its distributions from the public.</span></span></label>', checked($values['inactive'], '1', false));
         } else echo '<p class="scga-hint">Published distributions automatically disappear after their scheduled end or the end of the scheduled day.</p>';
         echo '<button type="submit" class="scga-button scga-primary scga-full">Save ' . ($is_event ? 'distribution' : 'location') . '</button>';
@@ -449,13 +472,17 @@ final class SCGC_Admin {
     }
 
     private static function location_fields($values) {
-        self::field($values, 'address', 'Public street address', 'text', 'Include city, state and ZIP code. Connect looks up the address when you leave the field.');
+        self::field($values, 'address', 'Public street address', 'text', 'Include city, state and ZIP code.');
         self::field($values, 'phone', 'Public phone', 'tel');
         echo '</section>';
-        self::section('Map location', 'Review the pin before confirming. You can also search for the organization directly.');
-        echo '<div class="scga-map-actions"><button class="scga-button" type="button" id="scgc-geocode">Find address on map</button><button class="scga-button scga-primary" type="button" id="scgc-confirm-place" hidden>Confirm map pin</button></div><div id="scgc-place-search"></div><p id="scgc-place-status" role="status" class="scga-hint"></p><div id="scgc-place-preview" hidden></div><input type="hidden" name="scgc[pin_confirmed]" id="scga-pin-confirmed" value="0"><input type="hidden" id="scgc-place_id" name="scgc[place_id]" value="' . esc_attr($values['place_id']) . '"><button class="scga-text-button" type="button" id="scgc-clear-place">Remove map pin</button></section>';
+        if (get_option(SCG_Connect::OPTION, [])['mapbox'] ?? '') {
+            echo '<input type="hidden" name="scgc[place_id]" value="' . esc_attr($values['place_id']) . '">';
+        } else {
+            self::section('Map location', 'Review the pin before confirming. You can also search for the organization directly.');
+            echo '<div class="scga-map-actions"><button class="scga-button" type="button" id="scgc-geocode">Find address on map</button><button class="scga-button scga-primary" type="button" id="scgc-confirm-place" hidden>Confirm map pin</button></div><div id="scgc-place-search"></div><p id="scgc-place-status" role="status" class="scga-hint"></p><div id="scgc-place-preview" hidden></div><input type="hidden" name="scgc[pin_confirmed]" id="scga-pin-confirmed" value="0"><input type="hidden" id="scgc-place_id" name="scgc[place_id]" value="' . esc_attr($values['place_id']) . '"><button class="scga-text-button" type="button" id="scgc-clear-place">Remove map pin</button></section>';
+        }
+        if (self::page() !== 'scgc-agencies') return;
         self::section('Food assistance information');
-        echo '<label><input type="checkbox" name="scgc[site]" value="1" ' . checked($values['site'],'1',false) . '> Also list this partner as a distribution site</label>';
         echo '<h3>Weekly hours</h3><p>Choose opening and closing times, then add a day. Use the text below for exceptions or split shifts.</p>';
         echo '<div class="scga-actions"><select id="weekday" aria-label="Day">';
         foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun','Mon–Fri','Daily'] as $day) echo "<option>$day</option>";
@@ -474,6 +501,7 @@ final class SCGC_Admin {
     private static function locations() {
         $rows = [];
         foreach (get_posts(['post_type' => SCG_Connect::LOCATION, 'post_status' => 'publish', 'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC']) as $location) {
+            if (SCG_Connect::meta($location->ID, 'agency') === '1') continue;
             $address = SCG_Connect::meta($location->ID, 'address');
             $inactive = SCG_Connect::meta($location->ID, 'inactive') === '1';
             $label = $location->post_title . ($address ? ' — ' . $address : '') . ($inactive ? ' (hidden)' : '');
@@ -542,6 +570,12 @@ final class SCGC_Admin {
             $data[$key] = in_array($key, ['notes','hours','services'], true) ? sanitize_textarea_field($value) : sanitize_text_field($value);
         }
         if ($type === SCG_Connect::LOCATION) {
+            if ($page === 'scgc-locations' && $id) {
+                foreach (['hours','services','eligibility'] as $field) $raw[$field] = $field === 'hours' ? SCG_Connect::meta($id,$field) : explode("\n", SCG_Connect::meta($id,$field));
+                $data['hours'] = $raw['hours'];
+            }
+            $data['agency'] = $page === 'scgc-agencies' ? '1' : '0';
+            if ($id && (SCG_Connect::meta($id,'agency') === '1') !== ($data['agency'] === '1')) wp_die('Open this record in its own directory.');
             foreach (['services','eligibility'] as $key) {
                 $items = is_array($raw[$key] ?? null) ? $raw[$key] : [];
                 $data[$key] = implode("\n", array_unique(array_map('sanitize_text_field', $items)));
@@ -566,6 +600,7 @@ final class SCGC_Admin {
             $location = absint($data['location']);
             if (($data['start'] && !$start) || ($data['end'] && !$end)) $error = 'Enter valid dates and times.';
             elseif ($end && (!$start || $end < $start)) $error = 'The end time must be after the start time.';
+            elseif ($location && SCG_Connect::meta($location,'agency') === '1' && (!$id || (int) SCG_Connect::meta($id,'location') !== $location)) $error = 'Select a distribution location from Distributions.';
             elseif ($location && get_post_type($location) !== SCG_Connect::LOCATION) $error = 'Choose a valid saved location.';
             elseif ($status === 'publish' && (!$start || !SCG_Connect::active($location))) $error = 'Choose an active published location and a start date before publishing.';
             elseif ($data['registration'] && (!filter_var($data['registration'], FILTER_VALIDATE_URL) || !in_array(strtolower((string) wp_parse_url($data['registration'], PHP_URL_SCHEME)), ['http', 'https'], true))) $error = 'Enter a valid registration URL.';
