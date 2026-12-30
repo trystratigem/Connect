@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 /** Administrator-only CSV import. All imported locations remain drafts. */
 final class SCGC_Import {
     private const LIMIT = 100;
-    private const FIELDS = ['name', 'address', 'agency', 'phone', 'hours', 'services'];
+    private const FIELDS = ['name', 'address', 'agency', 'phone', 'hours', 'services', 'eligibility'];
 
     public static function init() {
         // Registered by the Connect workspace.
@@ -28,7 +28,7 @@ final class SCGC_Import {
         if (!in_array('name', $header, true) || !in_array('address', $header, true) ||
             count($header) !== count(array_unique($header)) || array_diff($header, self::FIELDS)) {
             fclose($stream);
-            return new WP_Error('header', 'Use name and address as required column headers. Optional columns: agency, phone, hours, services.');
+            return new WP_Error('header', 'Use name and address as required column headers. Optional columns: agency, phone, hours, services, eligibility.');
         }
         $existing = [];
         $ids = get_posts(['post_type' => SCG_Connect::LOCATION, 'post_status' => ['publish', 'draft', 'pending', 'private', 'future'], 'numberposts' => -1, 'fields' => 'ids']);
@@ -50,7 +50,7 @@ final class SCGC_Import {
             $data = [];
             foreach (self::FIELDS as $field) {
                 $value = (string) ($record[$field] ?? '');
-                $data[$field] = in_array($field, ['hours', 'services'], true) ? sanitize_textarea_field($value) : sanitize_text_field($value);
+                $data[$field] = in_array($field, ['hours', 'services', 'eligibility'], true) ? sanitize_textarea_field($value) : sanitize_text_field($value);
             }
             $agency = strtolower($data['agency']);
             $data['line'] = $row_number;
@@ -75,6 +75,7 @@ final class SCGC_Import {
             $id = wp_insert_post(wp_slash([
                 'post_type' => SCG_Connect::LOCATION, 'post_status' => 'draft', 'post_title' => $row['name'],
                 'meta_input' => [
+                    '_scgc_eligibility' => $row['eligibility'],
                     '_scgc_address' => $row['address'], '_scgc_agency' => $row['agency'],
                     '_scgc_phone' => $row['phone'], '_scgc_hours' => $row['hours'],
                     '_scgc_services' => $row['services'], '_scgc_inactive' => '0',
@@ -83,7 +84,7 @@ final class SCGC_Import {
             if (is_wp_error($id) || !$id) $failed[] = $row['line'];
             else $count++;
         }
-        printf('<div class="notice notice-%s"><p>%s</p></div>', $failed ? 'warning' : 'success',
+        printf('<div class="scga-notice notice-%s"><p>%s</p></div>', $failed ? 'warning' : 'success',
             esc_html(sprintf('%d draft location(s) created. %s', $count, $failed ? 'Unable to create rows: ' . implode(', ', $failed) : 'Review addresses and verify map pins before publishing.')));
     }
 
@@ -98,7 +99,7 @@ final class SCGC_Import {
             $csv = isset($_POST['scgc_csv']) && is_string($_POST['scgc_csv']) ? wp_unslash($_POST['scgc_csv']) : '';
             $rows = self::parse($csv);
             if (is_wp_error($rows)) {
-                printf('<div class="notice notice-error"><p>%s</p></div>', esc_html($rows->get_error_message()));
+                printf('<div class="scga-notice notice-error"><p>%s</p></div>', esc_html($rows->get_error_message()));
                 $rows = null;
             } elseif (isset($_POST['scgc_confirm']) && isset($_POST['scgc_preview_hash']) && is_string($_POST['scgc_preview_hash']) &&
                 hash_equals(wp_hash($csv), sanitize_text_field(wp_unslash($_POST['scgc_preview_hash'])))) {
@@ -106,9 +107,11 @@ final class SCGC_Import {
                 $confirmed = true;
             }
         }
+        $sample = "name,address,agency,phone,hours,services,eligibility\nCommunity Pantry,\"12 Oak St, Queens NY 11368\",yes,212-555-0100,Mon 09:00–12:00,Food pantry,Open to everyone\nMobile stop,\"40 Main St, Queens NY 11368\",no,,,,";
+        echo '<h2>1. Prepare your spreadsheet</h2><p>Use UTF-8 CSV with up to 100 locations. Each row needs a name and street address. Set agency to yes for partner agencies or no for distribution sites. Keep empty columns with commas. Quote addresses containing commas. For multiple services or eligibility choices, use one option per line inside a quoted cell.</p><a class="scga-button" download="connect-locations.csv" href="data:text/csv;charset=utf-8,' . rawurlencode($sample) . '">Download sample CSV</a><pre style="overflow:auto">' . esc_html($sample) . '</pre><h2>2. Choose a file or paste rows below</h2><input type="file" accept=".csv,text/csv" id="scga-file" aria-label="Choose CSV"><p role="status" id="file-feedback"></p><h2>3. Preview and confirm drafts</h2>';
         echo '<form action="' . esc_url(admin_url('admin.php?page=scgc-import')) . '" method="post">';
         wp_nonce_field('scgc_import');
-        echo '<p><label for="scgc-csv"><strong>CSV data</strong></label></p><p><textarea name="scgc_csv" id="scgc-csv" class="large-text code" rows="10" maxlength="200000" placeholder="name,address,agency,phone,hours,services">' . esc_textarea($csv) . '</textarea></p><p class="description">Required: name, address. Optional: agency (yes/no), phone, hours, services. Put values containing commas or line breaks in quotes. Maximum 100 rows per batch.</p>';
+        echo '<p><label for="scgc-csv"><strong>CSV data</strong></label></p><p><textarea name="scgc_csv" id="scgc-csv" class="large-text code" rows="10" maxlength="200000" placeholder="name,address,agency,phone,hours,services">' . esc_textarea($csv) . '</textarea></p><p class="description">Required: name, address. Optional: agency (yes/no), phone, hours, services, eligibility. Put values containing commas or line breaks in quotes. Maximum 100 rows per batch.</p>';
         submit_button('Preview import', 'secondary', 'scgc_preview');
         if (is_array($rows) && !$confirmed) {
             $valid = count(array_filter($rows, static function ($row) { return !$row['error']; }));
@@ -124,3 +127,4 @@ final class SCGC_Import {
         echo '</form><p><a href="' . esc_url(admin_url('admin.php?page=scgc-locations')) . '">View locations</a></p></div>';
     }
 }
+

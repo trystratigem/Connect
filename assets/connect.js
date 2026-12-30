@@ -154,6 +154,7 @@
 
     const initPanel = (panel) => {
         const cards = Array.from(panel.querySelectorAll('.scgc-card'));
+        const service = panel.querySelector('.scgc-service');
         const search = panel.querySelector('.scgc-search');
         const status = panel.querySelector('.scgc-map-status');
         const mapElement = panel.querySelector('.scgc-map');
@@ -194,14 +195,15 @@
             const terms = normalize(search.value).split(/\s+/).filter(Boolean);
             cards.forEach(card => {
                 const content = normalize(card.textContent);
-                card.hidden = !terms.every(term => content.includes(term)) ||
+                const services = card.querySelector('.scgc-services')?.textContent.split('\n').map(item => item.trim());
+                card.hidden = Boolean(service?.value && !services?.includes(service.value)) || !terms.every(term => content.includes(term)) ||
                     Boolean(from?.value && card.dataset.date < from.value) ||
                     Boolean(type?.value && card.dataset.type !== type.value);
             });
             const count = visible().length;
             noResults.hidden = count > 0 || !cards.length;
             resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : ' distributions');
-            reset.hidden = !search.value && !from?.value && !type?.value;
+            reset.hidden = !service?.value && !search.value && !from?.value && !type?.value;
         };
         const addPin = async (card) => {
             const id = card.dataset.place;
@@ -265,12 +267,14 @@
             clearTimeout(debounce);
             debounce = setTimeout(refresh, 250);
         };
+        service?.addEventListener('change', changeFilters);
         search.addEventListener('input', changeFilters);
         from?.addEventListener('change', changeFilters);
         type?.addEventListener('change', changeFilters);
         reset.addEventListener('click', () => {
             search.value = '';
             if (from) from.value = '';
+            if (service) service.value = '';
             if (type) type.value = '';
             changeFilters();
             search.focus();
@@ -309,3 +313,4 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
     else init();
 })();
+

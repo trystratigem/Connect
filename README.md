@@ -1,8 +1,15 @@
+## 0.5.0
+
+In Distributions, open Monthly date editor to move published events, including past dates. Change each date directly in the table and save once per page. This replaces the original schedule. Times follow the site timezone. Use the individual editor to change times or registration instructions.
+
+In Locations, filter by partner agency or distribution site. Locations outside the partner directory count as distribution sites. Check the distribution site box for dual-use partners. Set checklist choices under Settings. Import accepts a CSV file or pasted text and includes a downloadable example. Preview before creating drafts.
+
+The food finder uses the existing Google Maps integration. The agency service filter matches individual checklist entries. Older text remains searchable.
 # Connect
 
 A WordPress plugin for food banks to maintain partner agencies and mobile food distribution schedules in one shared location directory.
 
-## Development version (0.4.0)
+## Development version (0.5.0)
 
 - Custom, responsive Connect workspace with an overview, separate Locations and Partner agencies directories, and a purpose-built distribution scheduling interface.
 - Server-rendered record search, status filters and pagination; no dashboard framework or extra database tables. Edit records directly in the workspace, with draft/published/hidden controls, map pin verification, and safe trash/restore actions. Existing WordPress custom-post records and shortcodes remain intact.
@@ -76,3 +83,4 @@ Preview the import, review skipped rows, then create drafts. The importer rechec
 - Role-specific access, audit log, migration from existing locator data, translations, and automated WordPress integration tests.
 
 This is a development scaffold, not a production release. Test on a staging site with real WordPress and an authorized Google Maps key before deployment. No client data or API credentials are bundled.
+

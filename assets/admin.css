@@ -110,3 +110,18 @@
 @media(max-width:1100px) {.scga-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.scga-dashboard{grid-template-columns:1fr}.scga-editor{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.scga-field-grid{grid-template-columns:1fr}}
 @media(max-width:782px) {.scgc-admin{margin:12px 10px 20px 0}.scga-header{padding:15px 16px}.scga-nav{padding:0 8px}.scga-main{padding:14px}.scga-heading{flex-direction:column;align-items:stretch;gap:12px}.scga-actions{justify-content:flex-start}.scga-editor{grid-template-columns:1fr}.scga-editor-side{position:static}.scga-panel{padding:16px}.scga-records{padding:0}.scga-stats{gap:9px}.scga-stat{padding:14px}.scga-stat strong{font-size:26px}.scga-event>span:last-child{display:none}.scga-filters{padding:12px}.scga-record-count{margin:0}.scga-field-grid{grid-template-columns:1fr}.scga-main>.wrap{padding:14px}}
 @media(max-width:420px) {.scga-stats{grid-template-columns:1fr}.scga-nav a{padding:12px 10px}.scga-filters label:not(.scga-search){flex:1}.scga-code>div{flex-wrap:wrap}}
+
+
+body.connect-screen #wpcontent {padding-left:0}
+body.connect-screen #wpbody-content > :is(.notice,.updated,.error,.update-nag),
+body.connect-screen #wpbody-content > #screen-meta-links,
+body.connect-screen .scgc-admin :is(.notice,.update-nag) {display:none!important}
+body.connect-screen .wrap.scgc-admin {margin:0;max-width:none;width:100%}
+.scgc-admin :is(.scga-main,.scga-header,.scga-nav) {border:0;border-radius:0}
+.scgc-admin fieldset {margin:22px 0}
+.scgc-admin legend {margin-bottom:10px}
+#scga-dates {position:sticky;top:32px;z-index:2;background:#e1f4ee;padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#scga-dates p {margin:0;flex:1 1 260px}
+.scgc-admin .scga-filters {flex-wrap:wrap}
+.scgc-admin [hidden] {display:none!important}
+.scgc-admin .scga-notice.notice-error {background:#fff1ed;color:#852719}

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.4.0
+ * Version: 0.5.0
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.4.0';
+    const VERSION = '0.5.0';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -84,8 +84,14 @@ final class SCG_Connect {
 
     public static function settings() {
         register_setting('scgc_settings', self::OPTION, ['type' => 'array', 'sanitize_callback' => static function ($value) {
-            return ['key' => sanitize_text_field($value['key'] ?? ''), 'map_id' => sanitize_text_field($value['map_id'] ?? '')];
+            return ['services'=>sanitize_textarea_field($value['services'] ?? ''), 'eligibility'=>sanitize_textarea_field($value['eligibility'] ?? ''), 'key' => sanitize_text_field($value['key'] ?? ''), 'map_id' => sanitize_text_field($value['map_id'] ?? '')];
         }]);
+    }
+
+    public static function choices($key) {
+        $defaults = ['services'=>"Food pantry\nHot meals\nHome delivery", 'eligibility'=>"Open to everyone\nPhoto ID required\nProof of residence required\nSeniors only"];
+        $settings = get_option(self::OPTION, []);
+        return array_unique(array_filter(array_map('trim', explode("\n", $settings[$key] ?? $defaults[$key]))));
     }
 
     public static function settings_page() {
@@ -93,6 +99,10 @@ final class SCG_Connect {
         $settings = get_option(self::OPTION, []);
         echo '<div class="wrap"><h1>Connect settings</h1><form method="post" action="options.php">';
         settings_fields('scgc_settings');
+        echo '<h2>Location checklists</h2><p>Enter one choice per line. Existing selections stay on saved locations until unchecked.</p>';
+        foreach (['services'=>'Services','eligibility'=>'Eligibility'] as $key=>$label) {
+            printf('<p><label>%s<br><textarea class="large-text" rows="5" name="%s[%s]">%s</textarea></label></p>', $label, self::OPTION, $key, esc_textarea(implode("\n", self::choices($key))));
+        }
         echo '<table class="form-table"><tr><th><label for="scgc-key">Google Maps browser API key</label></th><td><input id="scgc-key" class="regular-text" name="' . self::OPTION . '[key]" value="' . esc_attr($settings['key'] ?? '') . '"><p class="description">Use a website-restricted browser key with Maps JavaScript API and Places API (New), and Geocoding API enabled. Billing is required. Never enter a server secret.</p></td></tr>';
         echo '<tr><th><label for="scgc-mapid">Google Maps map ID</label></th><td><input id="scgc-mapid" class="regular-text" name="' . self::OPTION . '[map_id]" value="' . esc_attr($settings['map_id'] ?? '') . '"><p class="description">Create a JavaScript map ID in Google Cloud; DEMO_MAP_ID is used for development if blank.</p></td></tr></table>';
         submit_button();
@@ -130,7 +140,9 @@ final class SCG_Connect {
         echo '<p><label><input type="checkbox" name="scgc[inactive]" value="1" ' . checked(self::meta($post->ID, 'inactive'), '1', false) . '> Temporarily hide this location and its distributions</label></p>';
         self::input($post, 'phone', 'Public phone', 'tel');
         self::textarea($post, 'hours', 'Food assistance hours');
-        self::textarea($post, 'services', 'Services and eligibility');
+        self::textarea($post, 'services', 'Services');
+        self::textarea($post, 'eligibility', 'Eligibility');
+        echo '<label><input type="checkbox" name="scgc[site]" value="1" ' . checked(self::meta($post->ID,'site'),'1',false) . '> Distribution site</label>';
     }
 
     public static function event_box($post) {
@@ -147,6 +159,7 @@ final class SCG_Connect {
         }
         echo '<p class="description">Times use the WordPress site timezone. Without an end time, distributions remain visible through the scheduled day.</p>';
         self::input($post, 'type', 'Distribution type');
+        echo '<label><input type="checkbox" name="scgc[required]" value="1" ' . checked(self::meta($post->ID,'required'),'1',false) . '> Pre-registration required</label>';
         self::input($post, 'registration', 'Registration URL (optional)', 'url');
         self::textarea($post, 'notes', 'What neighbors should know');
     }
@@ -170,8 +183,8 @@ final class SCG_Connect {
         $fields = [];
         if ($type === self::LOCATION) {
             foreach (['address', 'phone', 'place_id'] as $key) $fields[$key] = sanitize_text_field($get($key));
-            foreach (['agency', 'inactive'] as $key) $fields[$key] = $get($key) === '1' ? '1' : '0';
-            foreach (['hours', 'services'] as $key) $fields[$key] = sanitize_textarea_field($get($key));
+            foreach (['agency', 'inactive', 'site'] as $key) $fields[$key] = $get($key) === '1' ? '1' : '0';
+            foreach (['hours', 'services', 'eligibility'] as $key) $fields[$key] = sanitize_textarea_field($get($key));
         } else {
             $location = absint($get('location'));
             $fields['location'] = get_post_type($location) === self::LOCATION ? $location : 0;
@@ -180,6 +193,7 @@ final class SCG_Connect {
             if ($fields['start'] && $fields['end'] && $fields['end'] < $fields['start']) $fields['end'] = 0;
             $fields['type'] = sanitize_text_field($get('type'));
             $fields['registration'] = esc_url_raw($get('registration'), ['https', 'http']);
+            $fields['required'] = $get('required') === '1' ? '1' : '0';
             $fields['notes'] = sanitize_textarea_field($get('notes'));
         }
         $meta = [];
@@ -226,11 +240,14 @@ final class SCG_Connect {
         if (!$address && $place) echo '<p class="scgc-address"></p>';
         if ($event) {
             self::line(self::meta($event->ID, 'notes'));
+            if (self::meta($event->ID, 'required') === '1') self::line('Pre-registration required', 'scgc-date');
             $reg = self::meta($event->ID, 'registration');
             if ($reg) echo '<p><a href="' . esc_url($reg) . '">Register</a></p>';
         } else {
             self::line(self::meta($id, 'hours'));
-            self::line(self::meta($id, 'services'));
+            self::line(self::meta($id, 'services'), 'scgc-services');
+            $eligibility = self::meta($id, 'eligibility');
+            if ($eligibility) self::line('Eligibility: ' . $eligibility);
             self::line(self::meta($id, 'phone'));
         }
         if ($place || $address) echo '<a href="' . esc_url($url) . '" target="_blank" rel="noopener noreferrer">Get directions</a>';
@@ -246,6 +263,11 @@ final class SCG_Connect {
         echo '<section class="scgc-panel" data-view="' . esc_attr($view) . '"><div class="scgc-toolbar"><label>Search ' . ($view === 'agencies' ? 'agencies' : 'distributions') . '<input type="search" class="scgc-search" placeholder="Name, city or ZIP code"></label>';
         if ($view === 'distributions') {
             echo '<label>From date<input type="date" class="scgc-from"></label><label>Distribution type<select class="scgc-type-filter"><option value="">All types</option></select></label>';
+        }
+        if ($view === 'agencies') {
+            echo '<label>Service<select class="scgc-service"><option value="">All services</option>';
+            foreach (self::choices('services') as $choice) printf('<option>%s</option>', esc_html($choice));
+            echo '</select></label>';
         }
         echo '<button type="button" class="scgc-reset" hidden>Clear filters</button></div><p class="scgc-result-count" role="status"></p><div class="scgc-layout"><div class="scgc-list">';
         $count = 0;
@@ -275,7 +297,7 @@ final class SCG_Connect {
         $view = in_array($atts['view'], ['agencies', 'distributions'], true) ? $atts['view'] : 'both';
         self::assets();
         ob_start();
-        echo '<div class="scgc-connect">';
+        echo '<div class="scgc-connect"><h2>Find food near you</h2>';
         if ($view === 'both') {
             echo '<div class="scgc-switch" aria-label="Food assistance"><button type="button" data-view="agencies" aria-pressed="true">Partner agencies</button><button type="button" data-view="distributions" aria-pressed="false">Mobile distributions</button></div>';
             self::panel('agencies'); self::panel('distributions');
@@ -291,3 +313,4 @@ require_once __DIR__ . '/includes/import.php';
 SCGC_Import::init();
 require_once __DIR__ . '/includes/updater.php';
 SCGC_Updater::init(__FILE__);
+

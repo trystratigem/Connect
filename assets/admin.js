@@ -60,3 +60,42 @@
         });
     }, {once: true});
 })();
+
+
+document.querySelector('#scga-file')?.addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const message = document.querySelector('#file-feedback');
+    try {
+        if (file.size > 200000) throw new Error('Split the CSV into files under 200 KB.');
+        const csv = await file.text();
+        document.querySelector('#scgc-csv').value = csv;
+        document.querySelector('[name="scgc_preview_hash"]')?.remove();
+        message.textContent = 'Loaded ' + file.name + '. Preview these rows before importing.';
+    } catch (error) {
+        message.textContent = error.message;
+    }
+});
+
+document.querySelector('#add-hours')?.addEventListener('click', () => {
+    const open = document.querySelector('#opens');
+    const close = document.querySelector('#closes');
+    close.setCustomValidity(close.value > open.value && open.value ? '' : 'Choose a closing time after opening.');
+    if (!close.reportValidity()) return;
+    const hours = document.querySelector('#scgc-hours');
+    const day = document.querySelector('#weekday');
+    hours.value = [hours.value.trim(), day.value + ' ' + open.value + '–' + close.value].filter(Boolean).join('\n');
+    day.selectedIndex = (day.selectedIndex + 1) % day.length;
+});
+
+const longer = document.querySelector('#long-event');
+if (longer) {
+    const until = document.querySelector('#scgc-until');
+    const sync = () => {
+        until.closest('label').hidden = !longer.checked;
+        until.required = longer.checked;
+        if (longer.checked && !until.value) until.value = document.querySelector('#scgc-date').value;
+    };
+    longer.addEventListener('change', sync);
+    sync();
+}

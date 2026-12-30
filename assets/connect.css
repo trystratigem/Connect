@@ -40,3 +40,14 @@
     .scgc-card {padding:16px}
 }
 @media(prefers-reduced-motion:reduce) {.scgc-card {transition:none}}
+
+
+.scgc-connect {--scgc-accent:#086451}
+.scgc-connect h2 {font-size:clamp(26px,4vw,42px);letter-spacing:-.035em;margin:0 0 18px;color:#123b35}
+.scgc-connect .scgc-toolbar {background:#eef7f3;padding:18px;border-radius:14px;display:flex;flex-wrap:wrap;align-items:end;gap:14px}
+.scgc-toolbar label:first-child {flex:2 1 230px}
+.scgc-toolbar select,.scgc-toolbar input {width:100%;max-width:none;background:white;border:1px solid #b3cfc4;border-radius:8px;padding:10px;min-height:46px;color:#143c34}
+.scgc-connect .scgc-card {border-left:4px solid #087f6b}
+.scgc-connect .scgc-card:focus-within {background:#f2fbf7}
+.scgc-connect .scgc-services {font-weight:600;color:#086451}
+@media(min-width:761px){.scgc-connect .scgc-map-column {position:sticky;top:24px}}

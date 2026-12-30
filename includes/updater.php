@@ -192,7 +192,7 @@ final class SCGC_Updater {
         $release = self::release();
         echo '<div class="wrap"><h1>Connect updates</h1><p>Development builds are delivered from the GitHub testing branch. Use this channel on a staging site only.</p>';
         if (empty($release['error']) && self::compatible($release) && version_compare($release['version'], SCG_Connect::VERSION, '>')) {
-            echo '<div class="notice notice-info inline"><p>A newer testing build is available. Check for updates, then install it from the Plugins screen.</p></div>';
+            echo '<div class="scga-notice"><p>A newer testing build is available. Check for updates, then install it from the Plugins screen.</p></div>';
         }
         echo '<table class="widefat striped" style="max-width:700px"><tbody>';
         printf('<tr><th>Installed version</th><td>%s</td></tr>', esc_html(SCG_Connect::VERSION));
@@ -213,3 +213,4 @@ final class SCGC_Updater {
         echo '<p>Automatic updates remain off unless enabled through the WordPress Plugins screen or your hosting platform. Keep a backup before installing new development builds.</p></div>';
     }
 }
+
