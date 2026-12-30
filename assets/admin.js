@@ -9,37 +9,29 @@
             });
         });
         const select = app.querySelector('#scgc-location');
-        const locationSearch = app.querySelector('#scga-location-search');
-        const refreshLocations = app.querySelector('#scga-refresh-locations');
-        const locationStatus = app.querySelector('#scga-location-status');
-        if (select && locationSearch && refreshLocations && window.SCGA_LOCATIONS) {
-            const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-            let options = Array.from(select.options).filter(option => option.value).map(option => ({id: option.value, label: option.textContent}));
-            const apply = () => {
-                const current = select.value;
-                const query = normalize(locationSearch.value);
-                const shown = options.filter(option => String(option.id) === current || normalize(option.label).includes(query));
-                select.replaceChildren(new Option('Choose a saved location', ''));
-                shown.forEach(option => select.add(new Option(option.label, String(option.id))));
-                select.value = current;
-                locationStatus.textContent = shown.length + ' location(s) available.';
-            };
-            locationSearch.addEventListener('input', apply);
-            refreshLocations.addEventListener('click', async () => {
-                refreshLocations.disabled = true;
-                locationStatus.textContent = 'Refreshing locations…';
+        const feedback = app.querySelector('#scga-location-status');
+        const refresh = app.querySelector('#scga-refresh-locations');
+        if (select && refresh && window.SCGA_LOCATIONS) {
+            const picker = searchable(select, 'Start typing a site name or street address', feedback);
+            refresh.addEventListener('click', async () => {
+                refresh.disabled = true;
+                feedback.textContent = 'Refreshing locations…';
                 try {
                     const body = new URLSearchParams({action:'scgc_workspace_locations', nonce:window.SCGA_LOCATIONS.nonce});
                     const response = await fetch(window.SCGA_LOCATIONS.url, {method:'POST', credentials:'same-origin', body});
                     const result = await response.json();
                     if (!response.ok || !result.success || !Array.isArray(result.data)) throw new Error();
+                    const previous = select.selectedOptions[0];
                     const current = select.value;
-                    const selected = options.find(option => String(option.id) === current);
-                    options = result.data;
-                    if (current && selected && !options.some(option => String(option.id) === current)) options.push({id:current,label:selected.label+' (unavailable)'});
-                    apply();
-                } catch { locationStatus.textContent = 'Could not refresh locations. Try again.'; }
-                finally {refreshLocations.disabled = false;}
+                    select.replaceChildren(new Option('Choose a saved location', ''));
+                    result.data.forEach(site => select.add(new Option(site.label, String(site.id))));
+                    if (current && !Array.from(select.options).some(item => item.value === current)) select.add(previous);
+                    select.value = current;
+                    picker.sync();
+                    feedback.textContent = 'List refreshed. Select a location.';
+                } catch {
+                    feedback.textContent = 'Could not refresh locations. Try again.';
+                } finally { refresh.disabled = false; }
             });
         }
         app.querySelectorAll('.scga-copy').forEach(button => {
@@ -66,9 +58,14 @@ document.querySelector('#scga-file')?.addEventListener('change', async event => 
     const file = event.target.files[0];
     if (!file) return;
     const message = document.querySelector('#file-feedback');
+    document.querySelector('[name="scgc_preview_hash"]')?.remove();
+    document.querySelector('[name="scgc_confirm"]')?.remove();
+    document.querySelector('#scgc-csv').value = '';
     try {
         if (file.size > 200000) throw new Error('Split the CSV into files under 200 KB.');
         const csv = await file.text();
+        if (event.target.files[0] !== file) return;
+        document.querySelector('[name="scgc_confirm"]')?.closest('p')?.remove();
         document.querySelector('#scgc-csv').value = csv;
         document.querySelector('[name="scgc_preview_hash"]')?.remove();
         message.textContent = 'Loaded ' + file.name + '. Preview these rows before importing.';
@@ -99,3 +96,192 @@ if (longer) {
     longer.addEventListener('change', sync);
     sync();
 }
+
+// Only the stored ID is submitted. Editing the label clears the previous selection.
+function searchable(select, placeholder, message) {
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.placeholder = placeholder;
+    input.setAttribute('aria-label','Distribution location');
+    const label = select.closest('label');
+    label.htmlFor = 'scga-site-query';
+    input.id = label.htmlFor;
+    select.hidden = true;
+    select.before(input);
+    const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const sync = () => {
+        input.value = select.value ? select.selectedOptions[0].textContent : '';
+        input.setCustomValidity('');
+    };
+    sync();
+    const render = () => {
+        const terms = normalize(input.value).trim().split(/\s+/);
+        const items = Array.from(select.options).filter(option => option.value && (select.value || terms.every(word => normalize(option.textContent).includes(word))));
+        message.textContent = items.length ? '' : 'No saved sites match. Add a new location below.';
+        return items.map(option => ({title: option.textContent, value: option.value}));
+    };
+    input.addEventListener('input', () => {
+        select.value = '';
+        input.setCustomValidity(input.value ? 'Choose a saved site from the suggestions.' : '');
+    });
+    input.addEventListener('focus', () => { if (select.value) input.select(); });
+    suggestionList(input,render,item => {
+        select.value = item.value;
+        sync();
+        message.textContent = '';
+    });
+    return {sync};
+}
+
+function suggestionList(input, find, choose, delay = 0) {
+    const list = document.createElement('div');
+    list.id = input.id + '-choices';
+    list.className = 'scga-suggestions';
+    list.hidden = true;
+    list.setAttribute('role','listbox');
+    input.after(list);
+    input.setAttribute('role','combobox');
+    input.setAttribute('aria-controls',list.id);
+    input.setAttribute('aria-autocomplete','list');
+    input.autocomplete = 'off';
+    let active = -1;
+    let items = [];
+    let revision = 0;
+    let timer;
+    function close() {
+        revision++;
+        clearTimeout(timer);
+        active = -1;
+        list.hidden = true;
+        input.setAttribute('aria-expanded','false');
+        input.removeAttribute('aria-activedescendant');
+    }
+    function pick(index) {
+        choose(items[index]);
+        close();
+    }
+    function show() {
+        close();
+        const current = revision;
+        timer = setTimeout(async () => {
+            const matches = await find();
+            if (current !== revision) return;
+            items = matches.slice(0,60);
+            list.replaceChildren();
+            items.forEach((item,index) => {
+                const row = document.createElement('div');
+                row.textContent = item.title;
+                row.id = list.id + '-' + index;
+                row.setAttribute('role','option');
+                row.addEventListener('mousedown', event => event.preventDefault());
+                row.addEventListener('click', () => pick(index));
+                list.append(row);
+            });
+            list.hidden = !items.length;
+            input.setAttribute('aria-expanded', String(items.length > 0));
+        }, delay);
+    }
+    close();
+    input.addEventListener('focus',show);
+    input.addEventListener('click',show);
+    input.addEventListener('input',show);
+    input.addEventListener('blur',close);
+    input.addEventListener('keydown',event => {
+        if (event.key === 'Escape') { close(); return; }
+        if (list.hidden) return;
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            if (active >= 0 || items.length === 1) pick(Math.max(0,active));
+            return;
+        }
+        if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        active = event.key === 'ArrowDown' ? (active + 1) % items.length : (active <= 0 ? items.length-1 : active-1);
+        Array.from(list.children).forEach((row,i) => row.setAttribute('aria-selected', String(i === active)));
+        const option = list.children[active];
+        input.setAttribute('aria-activedescendant',option.id);
+        option.scrollIntoView({block:'nearest'});
+    });
+}
+
+const street = document.querySelector('#scgc-address');
+if (street && window.SCGA_ADDRESS) {
+    const feedback = document.querySelector('#scga-address-status');
+    const config = window.SCGA_ADDRESS;
+    let controller;
+    street.addEventListener('input', () => { controller?.abort(); feedback.textContent = ''; });
+    suggestionList(street,async () => {
+        const query = street.value.trim();
+        if (query.length < 3) return [];
+        const saved = (config.saved || []).filter(value => value.toLowerCase().includes(query.toLowerCase())).map(title=>({title}));
+        if (!config.token || query.length < 6 || saved.length >= 5) return saved;
+        controller = new AbortController();
+        try {
+            const params = new URLSearchParams({q:query, country:'US', types:'address', limit:'4', permanent:'true', access_token:config.token});
+            const response = await fetch('https://api.mapbox.com/search/geocode/v6/forward?' + params,{signal:controller.signal});
+            if (!response.ok) throw new Error();
+            const {features} = await response.json();
+            feedback.textContent = 'Address suggestions from Mapbox';
+            for (const feature of features) {
+                const title = feature.properties.full_address;
+                if (title && !saved.some(row => row.title === title)) saved.push({title});
+            }
+        } catch (error) {
+            if (error.name !== 'AbortError') feedback.textContent = 'Address search unavailable. Enter the address manually.';
+        }
+        return saved;
+    },item => {
+        street.value = item.title;
+        street.dispatchEvent(new Event('change',{bubbles:true}));
+        feedback.textContent = 'Address filled. Check the street number and unit before saving.';
+    },400);
+}
+
+document.querySelectorAll('[data-options]').forEach(section => {
+    const template = section.querySelector('template');
+    let next = section.querySelectorAll('.scga-option-row').length;
+    section.querySelector('[data-add]').addEventListener('click', () => {
+        const row = template.content.firstElementChild.cloneNode(true);
+        row.querySelectorAll('[name]').forEach(field => field.name = field.name.replace('__row__',next));
+        next++;
+        template.before(row);
+        row.querySelector('input').focus();
+    });
+    section.addEventListener('click', event => {
+        const remove = event.target.closest('[data-remove]');
+        if (remove) remove.closest('.scga-option-row').remove();
+    });
+});
+const typeSelect = document.querySelector('#scgc-type');
+if (typeSelect) {
+    const update = () => {
+        document.querySelector('#scga-type-description').textContent = typeSelect.selectedOptions[0]?.dataset.description || '';
+    };
+    typeSelect.addEventListener('change', update);
+    update();
+}
+const publishForm = document.querySelector('#scga-publish');
+if (publishForm) {
+    const all = publishForm.querySelector('#scga-all');
+    const rows = Array.from(document.querySelectorAll('[form="scga-publish"][name="records[]"]'));
+    const submit = publishForm.querySelector('button');
+    const update = () => {
+        const count = rows.filter(row => row.checked).length;
+        submit.disabled = !count;
+        submit.textContent = count ? 'Publish selected (' + count + ')' : 'Publish selected';
+        all.checked = count > 0 && count === rows.length;
+        all.indeterminate = count > 0 && count < rows.length;
+    };
+    all.addEventListener('change', () => {
+        rows.forEach(row => row.checked = all.checked);
+        update();
+    });
+    rows.forEach(row => row.addEventListener('change',update));
+    update();
+}
+
+const editForm = document.querySelector('.scga-editor');
+editForm?.addEventListener('submit',event => {
+    if (event.submitter?.value === 'draft' && editForm.querySelector('[name="record_status"]').value === 'publish' &&
+        !window.confirm('Remove this record from the public finder and save it as a draft?')) event.preventDefault();
+});

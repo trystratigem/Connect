@@ -1,159 +1,40 @@
 (() => {
     'use strict';
     const config = window.SCGC_CONFIG || {};
-    let mapsPromise;
-    const loadMaps = () => {
-        if (window.google?.maps?.importLibrary) return Promise.resolve();
-        if (!config.key) return Promise.reject(new Error('Google Maps is not configured.'));
-        if (mapsPromise) return mapsPromise;
-        mapsPromise = new Promise((resolve, reject) => {
-            const callback = 'scgcMapsReady';
-            const script = document.createElement('script');
-            const timer = window.setTimeout(() => reject(new Error('Google Maps did not respond.')), 20000);
-            window[callback] = () => { window.clearTimeout(timer); delete window[callback]; resolve(); };
-            script.src = 'https://maps.googleapis.com/maps/api/js?' + new URLSearchParams({key: config.key, v: 'weekly', loading: 'async', callback});
-            script.async = true;
-            script.onerror = () => { window.clearTimeout(timer); reject(new Error('Google Maps could not load.')); };
-            document.head.append(script);
-        });
-        return mapsPromise;
-    };
-    const details = async (id, fields) => {
-        const {Place} = await google.maps.importLibrary('places');
-        const place = new Place({id});
-        await place.fetchFields({fields});
-        return place;
-    };
-    const createMap = async (element, position) => {
-        const {Map} = await google.maps.importLibrary('maps');
-        return new Map(element, {center: position || {lat: 27.5, lng: -81.5}, zoom: position ? 15 : 7, mapId: config.mapId || 'DEMO_MAP_ID', streetViewControl: false, mapTypeControl: false});
-    };
-    const initAdmin = async () => {
-        const search = document.getElementById('scgc-place-search');
-        if (!search) return;
-        const status = document.getElementById('scgc-place-status');
-        const input = document.getElementById('scgc-place_id');
-        const address = document.getElementById('scgc-address');
-        const preview = document.getElementById('scgc-place-preview');
-        const lookup = document.getElementById('scgc-geocode');
-        const confirm = document.getElementById('scgc-confirm-place');
-        const pinConfirmed = document.getElementById('scga-pin-confirmed');
-        let revision = 0;
-        let marker, map, candidate;
-        let lastAddress = address.value.trim();
-        let lastLookup = '';
-        const reset = () => {
-            revision++;
-            candidate = null;
-            confirm.hidden = true;
-            input.value = '';
-            if (pinConfirmed) pinConfirmed.value = '0';
-            if (marker) marker.map = null;
-            preview.hidden = true;
-        };
-        const show = async (place, token, pending = false) => {
-            if (!place.location || token !== revision) return;
-            const {AdvancedMarkerElement} = await google.maps.importLibrary('marker');
-            if (token !== revision) return;
-            preview.hidden = false;
-            if (!map) map = await createMap(preview, place.location);
-            if (token !== revision) return;
-            if (marker) marker.map = null;
-            marker = new AdvancedMarkerElement({map, position: place.location, title: place.displayName || 'Selected location'});
-            map.setCenter(place.location);
-            map.setZoom(16);
-            const label = [place.displayName, place.formattedAddress].filter(Boolean).join(' — ');
-            status.textContent = label + (pending ? ' — verify the map and confirm this pin.' : ' — linked.');
-        };
-        const geocode = async (force = false) => {
-            const query = address.value.trim();
-            if (query.length < 8 || (!force && query === lastLookup)) return;
-            lastLookup = query;
-            reset();
-            const token = revision;
-            lookup.disabled = true;
-            status.textContent = 'Looking up the address…';
-            try {
-                await loadMaps();
-                const {Geocoder} = await google.maps.importLibrary('geocoding');
-                const {results} = await new Geocoder().geocode({address: query});
-                if (token !== revision) return;
-                const result = results[0];
-                const addressLevel = result?.types?.some(type => ['street_address', 'premise', 'subpremise'].includes(type));
-                if (results.length !== 1 || !result?.place_id || result.partial_match || !addressLevel) {
-                    status.textContent = 'No unique street address match. Add city, state and ZIP code, or select a result below.';
-                    return;
-                }
-                candidate = result.place_id;
-                await show({location: result.geometry.location, formattedAddress: result.formatted_address}, token, true);
-                if (token === revision && candidate) confirm.hidden = false;
-            } catch {
-                if (token === revision) status.textContent = 'Address lookup unavailable. Check the Google API key and Geocoding API, or use the place search.';
-            } finally {
-                lookup.disabled = false;
-            }
-        };
-        address.addEventListener('input', () => {
-            if (address.value.trim() !== lastAddress) {
-                lastAddress = address.value.trim();
-                lastLookup = '';
-                reset();
-                status.textContent = 'Address changed. Verify a new map pin before publishing.';
-            }
-        });
-        address.addEventListener('blur', () => {
-            if (!input.value && config.key) geocode();
-        });
-        lookup.addEventListener('click', () => geocode(true));
-        confirm.addEventListener('click', () => {
-            if (!candidate) return;
-            input.value = candidate;
-            if (pinConfirmed) pinConfirmed.value = '1';
-            candidate = null;
-            confirm.hidden = true;
-            status.textContent = 'Map pin confirmed. Save or publish this location to apply.';
-        });
-        document.getElementById('scgc-clear-place')?.addEventListener('click', () => {
-            reset();
-            lastLookup = address.value.trim();
-            status.textContent = 'Google location removed. Save to apply.';
-        });
-        try {
-            await loadMaps();
-            const {PlaceAutocompleteElement} = await google.maps.importLibrary('places');
-            const autocomplete = new PlaceAutocompleteElement();
-            autocomplete.setAttribute('aria-label', 'Search Google Maps');
-            search.append(autocomplete);
-            autocomplete.addEventListener('gmp-select', async ({placePrediction}) => {
-                reset();
-                const token = revision;
-                try {
-                    status.textContent = 'Checking selected location…';
-                    const place = placePrediction.toPlace();
-                    await place.fetchFields({fields: ['id', 'displayName', 'formattedAddress', 'location']});
-                    if (token !== revision) return;
-                    if (!place.id || !place.location) throw new Error('Location unavailable');
-                    candidate = place.id;
-                    await show(place, token, true);
-                    if (token === revision && candidate) confirm.hidden = false;
-                } catch {
-                    if (token === revision) status.textContent = 'Unable to verify this result. Try another search.';
-                }
-            });
-            if (input.value) {
-                const token = ++revision;
-                const place = await details(input.value, ['displayName', 'formattedAddress', 'location']);
-                await show(place, token);
-            } else if (address.value.trim()) {
-                geocode();
-            } else status.textContent = 'Enter a street address or search by organization name.';
-        } catch {
-            status.textContent = 'Google Maps is unavailable. Check Connect settings and API restrictions. You can still save the staff-maintained address.';
-        }
-    };
-
     function createMapboxFinder(element, status, token) {
         const cache = new Map();
+        const colors = {pantry:'#047b64',meal:'#b44724',delivery:'#74489a',event:'#1262ad'};
+        const root = element.closest('.scgc-connect');
+        let popup;
+        let userPin;
+        let origin;
+        function details(cards, point) {
+            const content = document.createElement('div');
+            content.className = 'scgc-popup';
+            cards.forEach(card => {
+                const item = document.createElement('div');
+                item.className = 'scgc-card';
+                for (const node of card.children) {
+                    if (!node.matches('button')) item.append(node.cloneNode(true));
+                }
+                content.append(item);
+            });
+            popup?.remove();
+            popup = new window.mapboxgl.Popup({maxWidth:'320px',offset:20}).setLngLat(point).setDOMContent(content).addTo(map);
+        }
+        function distance(point) {
+            const radians = degrees => degrees * Math.PI / 180;
+            const dLat = radians(point[1]-origin[1]);
+            const dLon = radians(point[0]-origin[0]);
+            const a = Math.sin(dLat/2)**2 + Math.cos(radians(origin[1]))*Math.cos(radians(point[1]))*Math.sin(dLon/2)**2;
+            return 7918 * Math.asin(Math.min(1,Math.sqrt(a)));
+        }
+        function sortNearby(cards) {
+            if (!origin) return;
+            const list = root.querySelector('.scgc-panel:not([hidden]) .scgc-list');
+            const sorted = [...cards].sort((a,b) => Number(a.dataset.miles || Infinity) - Number(b.dataset.miles || Infinity));
+            sorted.forEach(card => list.append(card));
+        }
         let map;
         let markers = [];
         let revision = 0;
@@ -180,6 +61,10 @@
                 status.textContent = 'Could not locate this address. Use the directions link.';
                 return;
             }
+            root.dataset.mode = 'map';
+            root.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.mode === 'map')));
+            map.resize();
+            details([card],point);
             map.flyTo({center: point, zoom: 15, duration: 500});
             element.scrollIntoView({block: 'nearest'});
             status.textContent = card.querySelector('h3').textContent;
@@ -187,6 +72,7 @@
 
         async function render(cards) {
             const version = ++revision;
+            popup?.remove();
             markers.forEach(marker => marker.remove());
             markers = [];
             const sites = new Map();
@@ -194,7 +80,10 @@
                 const address = card.dataset.address;
                 const button = card.querySelector('.scgc-show-map');
                 if (button) button.hidden = !address || !window.mapboxgl;
-                if (address && !sites.has(address)) sites.set(address, card);
+                if (address) {
+                    if (!sites.has(address)) sites.set(address, []);
+                    sites.get(address).push(card);
+                }
             });
             if (!window.mapboxgl || !sites.size) {
                 element.hidden = true;
@@ -218,18 +107,40 @@
                     if (revision !== version) return;
                     points.forEach((point,index) => {
                         if (!point) return;
-                        const card = batch[index][1];
-                        const marker = new window.mapboxgl.Marker({color:'#087561'}).setLngLat(point).addTo(map);
+                        const group = batch[index][1];
+                        const card = group[0];
+                        if (origin) {
+                            const miles = distance(point);
+                            group.forEach(result => {
+                                result.dataset.miles = miles;
+                                const label = result.querySelector('.scgc-distance');
+                                label.hidden = false;
+                                label.textContent = miles.toFixed(1) + ' mi away';
+                            });
+                        }
+                        const marker = new window.mapboxgl.Marker({color:colors[card.dataset.category]}).setLngLat(point).addTo(map);
                         const button = marker.getElement();
                         button.setAttribute('aria-label', card.querySelector('h3').textContent);
-                        button.addEventListener('click', () => {
-                            card.scrollIntoView({block:'nearest'});
-                            card.querySelector('.scgc-show-map')?.focus({preventScroll:true});
+                        button.tabIndex = 0;
+                        button.setAttribute('role','button');
+                        const reveal = () => {
+                            details(group,point);
+                            element.closest('.scgc-panel').querySelectorAll('.scgc-highlight').forEach(item => item.classList.remove('scgc-highlight'));
+                            card.classList.add('scgc-highlight');
+                            if (card.offsetWidth) card.scrollIntoView({block:'nearest'});
+                        };
+                        button.addEventListener('click',reveal);
+                        button.addEventListener('keydown',event => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                reveal();
+                            }
                         });
                         markers.push(marker);
                         bounds.extend(point);
                     });
                 }
+                sortNearby(cards);
                 if (markers.length) map.fitBounds(bounds, {padding:45, maxZoom:15, duration:0});
                 status.textContent = markers.length + ' of ' + sites.size + ' addresses mapped.';
             } catch {
@@ -237,7 +148,19 @@
                 status.textContent = 'Map unavailable. Use the list and directions links.';
             }
         }
-        return {render, focus};
+        function nearby(point, cards) {
+            origin = point;
+            userPin?.remove();
+            if (map && point) userPin = new window.mapboxgl.Marker({color:'#172d49'}).setLngLat(point).addTo(map);
+            if (!origin) {
+                cards.forEach(card => {
+                    delete card.dataset.miles;
+                    card.querySelector('.scgc-distance').hidden = true;
+                    card.parentElement.append(card);
+                });
+            }
+        }
+        return {render, focus, nearby};
     }
 
     const initPanel = (panel) => {
@@ -250,59 +173,81 @@
         const resultCount = panel.querySelector('.scgc-result-count');
         const from = panel.querySelector('.scgc-from');
         const reset = panel.querySelector('.scgc-reset');
-        const placePromises = new Map();
-        const pins = new Map();
-        let map;
-        let ready;
-        let generation = 0;
-        const getPlace = (id) => {
-            if (!placePromises.has(id)) placePromises.set(id, details(id, ['location', 'formattedAddress']).catch(error => {placePromises.delete(id); throw error;}));
-            return placePromises.get(id);
-        };
-        const ensureMap = () => {
-            if (!ready) ready = (async () => {
-                await loadMaps();
-                map = await createMap(mapElement);
-                await google.maps.importLibrary('marker');
-                return map;
-            })();
-            return ready;
-        };
         const visible = () => cards.filter(card => !card.hidden);
         const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+        const now = panel.querySelector('.scgc-now');
+        const near = panel.querySelector('.scgc-near');
+        const dayButtons = Array.from(panel.querySelectorAll('[data-day]'));
+        const refine = panel.querySelector('.scgc-refine');
+        const options = panel.querySelector('.scgc-options');
+        const dayNames = ['sun','mon','tue','wed','thu','fri','sat'];
+        const clock = new Intl.DateTimeFormat('en-US', {timeZone:panel.dataset.zone,weekday:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+        const dayOf = iso => new Date(iso+'T12:00:00Z').getUTCDay();
+        function matchesDay(card,day) {
+            if (card.dataset.date) {
+                const span = (Date.parse(card.dataset.until)-Date.parse(card.dataset.date))/86400000;
+                return (day-dayOf(card.dataset.date)+7)%7 <= span;
+            }
+            return card.schedule.some(entry => entry.days.includes(day));
+        }
+        function openNow(card) {
+            if (card.dataset.date) {
+                const time = Date.now()/1000;
+                return time >= Number(card.dataset.start) && time <= Number(card.dataset.end);
+            }
+            const parts = Object.fromEntries(clock.formatToParts(new Date()).map(part=>[part.type,part.value]));
+            const day = dayNames.indexOf(parts.weekday.toLowerCase());
+            const minute = Number(parts.hour)*60+Number(parts.minute);
+            const week = Math.ceil(Number(parts.day)/7);
+            return card.schedule.some(entry => entry.days.includes(day) && (!entry.weeks.length || entry.weeks.includes(week)) &&
+                entry.start <= minute && minute < entry.end);
+        }
+        cards.forEach(card => {
+            card.schedule = [];
+            const lines = card.querySelector('.scgc-hours')?.innerText || '';
+            for (const line of lines.toLowerCase().split(/[\n;]/)) {
+                const firstTime = line.search(/\d{1,2}:\d\d\s*[ap]m/);
+                if (firstTime === -1 || /closed|except|holiday|appointment|last |every other/.test(line)) continue;
+                const rule = line.slice(0,firstTime);
+                const days = [];
+                const weeks = Array.from(rule.matchAll(/([1-5])(?:st|nd|rd|th)\b/g), match=>Number(match[1]));
+                const words = Array.from(rule.matchAll(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*/g));
+                if (/daily|every day/.test(rule)) days.push(0,1,2,3,4,5,6);
+                if (/weekdays/.test(rule)) days.push(1,2,3,4,5);
+                words.forEach((word,index) => {
+                    const value = dayNames.indexOf(word[1]);
+                    const previous = words[index-1];
+                    if (previous && /^\s*(?:-|–|to|through)\s*$/.test(rule.slice(previous.index+previous[0].length,word.index))) {
+                        for (let i = (dayNames.indexOf(previous[1])+1)%7; i !== value; i=(i+1)%7) days.push(i);
+                    }
+                    days.push(value);
+                });
+                const minutes = (hour,min,am) => Number(hour)%12*60+Number(min)+(am==='pm'?720:0);
+                for (const match of line.matchAll(/(\d{1,2}):(\d\d)\s*([ap]m)\s*[-–—]\s*(\d{1,2}):(\d\d)\s*([ap]m)/g)) {
+                    card.schedule.push({days,weeks,start:minutes(...match.slice(1,4)),end:minutes(...match.slice(4,7))});
+                }
+            }
+        });
         const filter = () => {
+            const days = dayButtons.filter(button => button.getAttribute('aria-pressed') === 'true').map(button => Number(button.dataset.day));
             const terms = normalize(search.value).split(/\s+/).filter(Boolean);
             cards.forEach(card => {
-                const content = normalize(card.textContent);
+                const content = normalize(card.textContent + ' ' + card.dataset.address);
                 const services = card.querySelector('.scgc-services')?.textContent.split('\n').map(item => item.trim());
-                card.hidden = Boolean(service?.value && !services?.includes(service.value)) || !terms.every(term => content.includes(term)) ||
-                    Boolean(from?.value && card.dataset.date < from.value);
+                const selected = service.value;
+                const serviceMatch = !selected || (card.dataset.date ? selected === card.dataset.type : services?.includes(selected));
+                const onDay = !days.length || days.some(day => matchesDay(card,day));
+                const afterDate = !from?.value || card.dataset.until >= from.value;
+                card.hidden = !serviceMatch || !onDay || !afterDate || !terms.every(term => content.includes(term)) ||
+                    (now.getAttribute('aria-pressed') === 'true' && !openNow(card));
             });
             const count = visible().length;
             noResults.hidden = count > 0 || !cards.length;
             resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : ' distributions');
-            reset.hidden = !service?.value && !search.value && !from?.value;
+            reset.hidden = !service.value && !search.value && !from?.value && !days.length && now.getAttribute('aria-pressed') !== 'true' && near.getAttribute('aria-pressed') !== 'true';
         };
-        const addPin = async (card) => {
-            const id = card.dataset.place;
-            if (!id) return null;
-            const place = await getPlace(id);
-            if (!place.location) return null;
-            const address = card.querySelector('.scgc-address');
-            if (address && !address.textContent.trim()) address.textContent = place.formattedAddress || '';
-            if (!pins.has(id)) {
-                const marker = new google.maps.marker.AdvancedMarkerElement({position: place.location, title: card.querySelector('h3').textContent, gmpClickable: true});
-                marker.addEventListener('gmp-click', () => {
-                    const target = visible().find(item => item.dataset.place === id);
-                    if (target) { target.scrollIntoView({block: 'nearest', behavior: 'smooth'}); target.classList.add('scgc-highlight'); setTimeout(() => target.classList.remove('scgc-highlight'), 1500); }
-                });
-                pins.set(id, marker);
-            }
-            return pins.get(id);
-        };
-        const mapbox = config.mapbox ? createMapboxFinder(mapElement, status, config.mapbox) : null;
+        const mapbox = config.mapbox && window.mapboxgl ? createMapboxFinder(mapElement, status, config.mapbox) : null;
         const refresh = async () => {
-            const token = ++generation;
             if (panel.hidden) return;
             filter();
             const matches = visible();
@@ -311,51 +256,54 @@
                 return;
             }
             if (mapbox) return mapbox.render(matches);
-            matches.forEach(card => {const button = card.querySelector('.scgc-show-map'); if (button) button.hidden = !config.key;});
-            if (!config.key) {status.textContent = 'Map unavailable. Use the location list and directions links.'; mapElement.hidden = true; return;}
-            if (!matches.some(card => card.dataset.place)) {
-                pins.forEach(pin => {pin.map = null;});
-                mapElement.hidden = true;
-                status.textContent = 'No verified map pins available for these results.';
-                return;
-            }
-            mapElement.hidden = false;
-            try {
-                await ensureMap();
-                const candidates = matches.filter(card => card.dataset.place).filter((card, i, set) => set.findIndex(item => item.dataset.place === card.dataset.place) === i);
-                // Bound initial Place Details requests. Additional locations can be selected individually.
-                const chosen = candidates.slice(0, 25);
-                const results = await Promise.allSettled(chosen.map(addPin));
-                if (token !== generation || panel.hidden) return;
-                pins.forEach(pin => {pin.map = null;});
-                const bounds = new google.maps.LatLngBounds();
-                let count = 0;
-                results.forEach(result => {
-                    if (result.status === 'fulfilled' && result.value) {result.value.map = map; bounds.extend(result.value.position); count++;}
-                });
-                if (count === 1) {map.setCenter(bounds.getCenter()); map.setZoom(15);}
-                else if (count > 1) map.fitBounds(bounds, 50);
-                status.textContent = count ? (count + ' mapped location' + (count === 1 ? '' : 's') + (candidates.length > 25 ? '. Showing up to 25; select any result to locate it.' : '.')) : 'No verified map pins available for these results.';
-            } catch {
-                if (token === generation) {
-                    mapElement.hidden = true;
-                    matches.forEach(card => {const button = card.querySelector('.scgc-show-map'); if (button) button.hidden = true;});
-                    status.textContent = 'Map unavailable. Use the location list and directions links.';
-                }
-            }
+            panel.classList.add('scgc-list-only');
+            panel.querySelector('.scgc-map-column').hidden = true;
         };
         let debounce;
         const changeFilters = () => {
-            generation++;
             filter();
             clearTimeout(debounce);
             debounce = setTimeout(refresh, 250);
         };
+        refine.addEventListener('click', () => {
+            options.hidden = !options.hidden;
+            refine.setAttribute('aria-expanded',String(!options.hidden));
+            refine.querySelector('span').textContent = options.hidden ? '+' : '−';
+        });
+        for (const button of [now,...dayButtons]) {
+            button.addEventListener('click', () => {
+                button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed') !== 'true'));
+                changeFilters();
+            });
+        }
+        if (mapbox && navigator.geolocation) {
+            near.hidden = false;
+            near.addEventListener('click', () => {
+                if (near.getAttribute('aria-pressed') === 'true') {
+                    mapbox.nearby(null,cards);
+                    near.setAttribute('aria-pressed','false');
+                    changeFilters();
+                    return;
+                }
+                near.disabled = true;
+                navigator.geolocation.getCurrentPosition(position => {
+                    near.disabled = false;
+                    near.setAttribute('aria-pressed','true');
+                    mapbox.nearby([position.coords.longitude,position.coords.latitude],cards);
+                    changeFilters();
+                }, () => {
+                    near.disabled = false;
+                    status.textContent = 'Location unavailable. Search by city or ZIP code.';
+                }, {timeout:10000,maximumAge:60000});
+            });
+        }
         service?.addEventListener('change', changeFilters);
         search.addEventListener('input', changeFilters);
         from?.addEventListener('change', changeFilters);
         reset.addEventListener('click', () => {
             search.value = '';
+            dayButtons.concat(now,near).forEach(button => button.setAttribute('aria-pressed','false'));
+            mapbox?.nearby(null,cards);
             if (from) from.value = '';
             if (service) service.value = '';
             changeFilters();
@@ -364,27 +312,26 @@
         cards.forEach(card => {
             card.querySelector('.scgc-show-map')?.addEventListener('click', async () => {
                 if (mapbox) return mapbox.focus(card);
-                try {
-                    await ensureMap();
-                    const pin = await addPin(card);
-                    if (!pin) throw new Error();
-                    pin.map = map;
-                    map.setCenter(pin.position);
-                    map.setZoom(16);
-                    status.textContent = 'Showing ' + card.querySelector('h3').textContent;
-                    mapElement.scrollIntoView({block: 'nearest', behavior: 'smooth'});
-                } catch {status.textContent = 'This location could not be resolved. Try the directions link.';}
             });
         });
         return refresh;
     };
     const init = () => {
-        initAdmin();
         document.querySelectorAll('.scgc-connect').forEach(root => {
+            const modes = root.querySelector('.scgc-modes');
+            modes.hidden = !config.mapbox || !window.mapboxgl;
+            root.dataset.mode = 'list';
             const panels = [...root.querySelectorAll('.scgc-panel')];
             const refreshers = panels.map(initPanel);
             const switches = [...root.querySelectorAll('.scgc-switch button')];
+            modes.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+                root.dataset.mode = button.dataset.mode;
+                modes.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed',String(item === button)));
+                panels.forEach((panel,i) => { if (!panel.hidden) refreshers[i](); });
+            }));
             const select = (value) => {
+                root.dataset.mode = 'list';
+                modes.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.mode === 'list')));
                 switches.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === value)));
                 panels.forEach((panel, i) => {panel.hidden = panel.dataset.view !== value; if (!panel.hidden) refreshers[i]();});
             };
