@@ -207,34 +207,17 @@ function suggestionList(input, find, choose, delay = 0) {
 const street = document.querySelector('#scgc-address');
 if (street && window.SCGA_ADDRESS) {
     const feedback = document.querySelector('#scga-address-status');
-    const config = window.SCGA_ADDRESS;
-    let controller;
-    street.addEventListener('input', () => { controller?.abort(); feedback.textContent = ''; });
-    suggestionList(street,async () => {
-        const query = street.value.trim();
+    const addresses = window.SCGA_ADDRESS.saved || [];
+    street.addEventListener('input', () => { feedback.textContent = ''; });
+    suggestionList(street, () => {
+        const query = street.value.trim().toLowerCase();
         if (query.length < 3) return [];
-        const saved = (config.saved || []).filter(value => value.toLowerCase().includes(query.toLowerCase())).map(title=>({title}));
-        if (!config.token || query.length < 6 || saved.length >= 5) return saved;
-        controller = new AbortController();
-        try {
-            const params = new URLSearchParams({q:query, country:'US', types:'address', limit:'4', permanent:'true', access_token:config.token});
-            const response = await fetch('https://api.mapbox.com/search/geocode/v6/forward?' + params,{signal:controller.signal});
-            if (!response.ok) throw new Error();
-            const {features} = await response.json();
-            feedback.textContent = 'Address suggestions from Mapbox';
-            for (const feature of features) {
-                const title = feature.properties.full_address;
-                if (title && !saved.some(row => row.title === title)) saved.push({title});
-            }
-        } catch (error) {
-            if (error.name !== 'AbortError') feedback.textContent = 'Address search unavailable. Enter the address manually.';
-        }
-        return saved;
+        return addresses.filter(value => value.toLowerCase().includes(query)).map(title => ({title}));
     },item => {
         street.value = item.title;
         street.dispatchEvent(new Event('change',{bubbles:true}));
         feedback.textContent = 'Address filled. Check the street number and unit before saving.';
-    },400);
+    });
 }
 
 document.querySelectorAll('[data-options]').forEach(section => {
@@ -263,8 +246,8 @@ if (typeSelect) {
 const publishForm = document.querySelector('#scga-publish');
 if (publishForm) {
     const all = publishForm.querySelector('#scga-all');
-    const rows = Array.from(document.querySelectorAll('[form="scga-publish"][name="records[]"]'));
-    const submit = publishForm.querySelector('button');
+    const rows = Array.from(publishForm.elements).filter(field => field.name === 'records[]');
+    const submit = publishForm.querySelector('button[type="submit"]');
     const update = () => {
         const count = rows.filter(row => row.checked).length;
         submit.disabled = !count;

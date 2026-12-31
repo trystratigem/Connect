@@ -193,8 +193,8 @@ final class SCGC_Import {
         echo '</form></section>';
         if ($confirmed) {
             echo '<h2>Review and publish</h2>';
-            foreach (['scgc-agencies'=>'Agency drafts','scgc-locations'=>'Location drafts','scgc-distributions'=>'Distribution drafts'] as $page=>$label) {
-                printf('<a class="scga-button" href="%s">%s</a> ', esc_url(add_query_arg(['page'=>$page,'status'=>'unpublished'],admin_url('admin.php'))),esc_html($label));
+            foreach (['scgc-agencies'=>'Bulk publish partner agencies','scgc-locations'=>'Bulk publish distribution locations','scgc-distributions'=>'Bulk publish distributions'] as $page=>$label) {
+                printf('<a class="scga-button" href="%s">%s</a> ', esc_url(add_query_arg(['page'=>$page,'status'=>'drafts'],admin_url('admin.php'))),esc_html($label));
             }
         }
         echo '<p><a href="' . esc_url(admin_url('admin.php?page=scgc-locations')) . '">View locations</a></p></div>';

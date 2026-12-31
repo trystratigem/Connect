@@ -3,7 +3,6 @@
     const config = window.SCGC_CONFIG || {};
     function createMapboxFinder(element, status, token) {
         const cache = new Map();
-        const colors = {pantry:'#047b64',meal:'#b44724',delivery:'#74489a',event:'#1262ad'};
         const root = element.closest('.scgc-connect');
         let popup;
         let userPin;
@@ -61,8 +60,8 @@
                 status.textContent = 'Could not locate this address. Use the directions link.';
                 return;
             }
-            root.dataset.mode = 'map';
-            root.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.mode === 'map')));
+            if (root.dataset.mode !== 'split') root.dataset.mode = 'map';
+            root.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.mode === root.dataset.mode)));
             map.resize();
             details([card],point);
             map.flyTo({center: point, zoom: 15, duration: 500});
@@ -85,7 +84,13 @@
                     sites.get(address).push(card);
                 }
             });
+            if (!cards.length) {
+                status.textContent = 'No locations match your filters.';
+                return;
+            }
+            element.closest('.scgc-panel').classList.remove('scgc-list-only');
             if (!window.mapboxgl || !sites.size) {
+                element.closest('.scgc-panel').classList.add('scgc-list-only');
                 element.hidden = true;
                 status.textContent = 'Use the list and directions links to find food.';
                 return;
@@ -95,7 +100,14 @@
                 if (!map) {
                     map = new window.mapboxgl.Map({container: element, accessToken: token, style: 'mapbox://styles/mapbox/streets-v12', center: [-80.38,27.45], zoom: 8});
                     map.addControl(new window.mapboxgl.NavigationControl());
-                    map.on('error', () => { status.textContent = 'Map unavailable. Use the directions links.'; });
+                    map.on('error', () => {
+                        status.textContent = 'Map unavailable. Use the directions links in the list.';
+                        if (!map.isStyleLoaded()) element.closest('.scgc-panel').classList.add('scgc-list-only');
+                    });
+                    map.on('load', () => {
+                        element.closest('.scgc-panel').classList.remove('scgc-list-only');
+                        map.resize();
+                    });
                 }
                 map.resize();
                 status.textContent = 'Finding locations…';
@@ -118,8 +130,12 @@
                                 label.textContent = miles.toFixed(1) + ' mi away';
                             });
                         }
-                        const marker = new window.mapboxgl.Marker({color:colors[card.dataset.category]}).setLngLat(point).addTo(map);
-                        const button = marker.getElement();
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'scgc-dot';
+                        const kinds = new Set(group.flatMap(item=>item.choices));
+                        button.style.setProperty('--pin', kinds.size > 1 ? '#df8906' : card.dataset.color);
+                        const marker = new window.mapboxgl.Marker({element:button,anchor:'center'}).setLngLat(point).addTo(map);
                         button.setAttribute('aria-label', card.querySelector('h3').textContent);
                         button.tabIndex = 0;
                         button.setAttribute('role','button');
@@ -130,21 +146,21 @@
                             if (card.offsetWidth) card.scrollIntoView({block:'nearest'});
                         };
                         button.addEventListener('click',reveal);
-                        button.addEventListener('keydown',event => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                reveal();
-                            }
-                        });
                         markers.push(marker);
                         bounds.extend(point);
                     });
                 }
                 sortNearby(cards);
-                if (markers.length) map.fitBounds(bounds, {padding:45, maxZoom:15, duration:0});
+                if (!markers.length) {
+                    element.closest('.scgc-panel').classList.add('scgc-list-only');
+                    status.textContent = 'No matching pins. Use the list and directions links.';
+                    return;
+                }
+                map.fitBounds(bounds, {padding:45, maxZoom:15, duration:0});
                 status.textContent = markers.length + ' of ' + sites.size + ' addresses mapped.';
             } catch {
                 element.hidden = true;
+                element.closest('.scgc-panel').classList.add('scgc-list-only');
                 status.textContent = 'Map unavailable. Use the list and directions links.';
             }
         }
@@ -165,7 +181,6 @@
 
     const initPanel = (panel) => {
         const cards = Array.from(panel.querySelectorAll('.scgc-card'));
-        const service = panel.querySelector('.scgc-service');
         const search = panel.querySelector('.scgc-search');
         const status = panel.querySelector('.scgc-map-status');
         const mapElement = panel.querySelector('.scgc-map');
@@ -175,76 +190,85 @@
         const reset = panel.querySelector('.scgc-reset');
         const visible = () => cards.filter(card => !card.hidden);
         const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
-        const now = panel.querySelector('.scgc-now');
+        const zip = panel.querySelector('.scgc-zip');
         const near = panel.querySelector('.scgc-near');
-        const dayButtons = Array.from(panel.querySelectorAll('[data-day]'));
+        const dayButtons = [...panel.querySelectorAll('[data-day]')];
+        const choices = [...panel.querySelectorAll('[data-choice]')];
         const refine = panel.querySelector('.scgc-refine');
         const options = panel.querySelector('.scgc-options');
-        const dayNames = ['sun','mon','tue','wed','thu','fri','sat'];
-        const clock = new Intl.DateTimeFormat('en-US', {timeZone:panel.dataset.zone,weekday:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-        const dayOf = iso => new Date(iso+'T12:00:00Z').getUTCDay();
-        function matchesDay(card,day) {
-            if (card.dataset.date) {
-                const span = (Date.parse(card.dataset.until)-Date.parse(card.dataset.date))/86400000;
-                return (day-dayOf(card.dataset.date)+7)%7 <= span;
-            }
-            return card.schedule.some(entry => entry.days.includes(day));
+        const toolbar = panel.querySelector('.scgc-toolbar');
+        if (window.ResizeObserver) {
+            const observer = new ResizeObserver(() => {
+                const collapsible = getComputedStyle(refine).display !== 'none';
+                options.hidden = collapsible && refine.getAttribute('aria-expanded') !== 'true';
+                if (!collapsible) {
+                    refine.setAttribute('aria-expanded','false');
+                    refine.querySelector('span').textContent = '+';
+                }
+            });
+            observer.observe(toolbar);
         }
-        function openNow(card) {
-            if (card.dataset.date) {
-                const time = Date.now()/1000;
-                return time >= Number(card.dataset.start) && time <= Number(card.dataset.end);
+        const weekdays = ['sun','mon','tue','wed','thu','fri','sat'];
+        const palette = ['#137261','#c54d21','#6644ad','#1460a9','#ab2265','#087895','#826209'];
+        const names = new Map();
+        choices.forEach((input,index) => {
+            names.set(normalize(input.value), index);
+            input.closest('label').style.setProperty('--pin',palette[index%palette.length]);
+        });
+
+        // A weekly filter is independent of current time. Retain posted time exceptions on the card.
+        function parseDays(text) {
+            const days = new Set();
+            for (const line of text.toLowerCase().split(/[\n;]/)) {
+                if (/closed/.test(line)) continue;
+                const rule = line.split(/\d{1,2}:\d\d/)[0];
+                if (/daily|every day/.test(rule)) weekdays.forEach((_,i)=>days.add(i));
+                if (/weekdays/.test(rule)) [1,2,3,4,5].forEach(i=>days.add(i));
+                const words = [...rule.matchAll(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*/g)];
+                words.forEach((word,index) => {
+                    const day = weekdays.indexOf(word[1]);
+                    const previous = words[index-1];
+                    if (previous && /^\s*(?:-|–|—|to|through)\s*$/.test(rule.slice(previous.index+previous[0].length,word.index))) {
+                        for (let i=(weekdays.indexOf(previous[1])+1)%7; i!==day; i=(i+1)%7) days.add(i);
+                    }
+                    days.add(day);
+                });
             }
-            const parts = Object.fromEntries(clock.formatToParts(new Date()).map(part=>[part.type,part.value]));
-            const day = dayNames.indexOf(parts.weekday.toLowerCase());
-            const minute = Number(parts.hour)*60+Number(parts.minute);
-            const week = Math.ceil(Number(parts.day)/7);
-            return card.schedule.some(entry => entry.days.includes(day) && (!entry.weeks.length || entry.weeks.includes(week)) &&
-                entry.start <= minute && minute < entry.end);
+            return days;
+        }
+        const weekday = iso => new Date(iso+'T12:00:00Z').getUTCDay();
+        function matchesDay(card, day) {
+            if (!card.dataset.date) return card.days.has(day);
+            const span = (Date.parse(card.dataset.until)-Date.parse(card.dataset.date))/86400000;
+            return (day-weekday(card.dataset.date)+7)%7 <= span;
         }
         cards.forEach(card => {
-            card.schedule = [];
-            const lines = card.querySelector('.scgc-hours')?.innerText || '';
-            for (const line of lines.toLowerCase().split(/[\n;]/)) {
-                const firstTime = line.search(/\d{1,2}:\d\d\s*[ap]m/);
-                if (firstTime === -1 || /closed|except|holiday|appointment|last |every other/.test(line)) continue;
-                const rule = line.slice(0,firstTime);
-                const days = [];
-                const weeks = Array.from(rule.matchAll(/([1-5])(?:st|nd|rd|th)\b/g), match=>Number(match[1]));
-                const words = Array.from(rule.matchAll(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*/g));
-                if (/daily|every day/.test(rule)) days.push(0,1,2,3,4,5,6);
-                if (/weekdays/.test(rule)) days.push(1,2,3,4,5);
-                words.forEach((word,index) => {
-                    const value = dayNames.indexOf(word[1]);
-                    const previous = words[index-1];
-                    if (previous && /^\s*(?:-|–|to|through)\s*$/.test(rule.slice(previous.index+previous[0].length,word.index))) {
-                        for (let i = (dayNames.indexOf(previous[1])+1)%7; i !== value; i=(i+1)%7) days.push(i);
-                    }
-                    days.push(value);
-                });
-                const minutes = (hour,min,am) => Number(hour)%12*60+Number(min)+(am==='pm'?720:0);
-                for (const match of line.matchAll(/(\d{1,2}):(\d\d)\s*([ap]m)\s*[-–—]\s*(\d{1,2}):(\d\d)\s*([ap]m)/g)) {
-                    card.schedule.push({days,weeks,start:minutes(...match.slice(1,4)),end:minutes(...match.slice(4,7))});
-                }
-            }
+            card.days = parseDays(card.querySelector('.scgc-hours')?.innerText || '');
+            const services = card.querySelector('.scgc-services');
+            const labels = card.dataset.date ? [card.dataset.type] : (services?.textContent || '').split('\n');
+            card.choices = labels.map(label => names.get(normalize(label))).filter(index => index !== undefined);
+            card.searchText = normalize(card.textContent + ' ' + card.dataset.address);
         });
         const filter = () => {
-            const days = dayButtons.filter(button => button.getAttribute('aria-pressed') === 'true').map(button => Number(button.dataset.day));
+            const days = dayButtons.filter(button => button.checked).map(button => Number(button.dataset.day));
+            const selected = choices.filter(input => input.checked).map(input => Number(input.dataset.choice));
             const terms = normalize(search.value).split(/\s+/).filter(Boolean);
+            const postal = zip.value.trim();
             cards.forEach(card => {
-                const content = normalize(card.textContent + ' ' + card.dataset.address);
-                const services = card.querySelector('.scgc-services')?.textContent.split('\n').map(item => item.trim());
-                const selected = service.value;
-                const serviceMatch = !selected || (card.dataset.date ? selected === card.dataset.type : services?.includes(selected));
+                const match = selected.length ? card.choices.find(value => selected.includes(value)) : card.choices[0];
                 const onDay = !days.length || days.some(day => matchesDay(card,day));
                 const afterDate = !from?.value || card.dataset.until >= from.value;
-                card.hidden = !serviceMatch || !onDay || !afterDate || !terms.every(term => content.includes(term)) ||
-                    (now.getAttribute('aria-pressed') === 'true' && !openNow(card));
+                const inZip = !postal || (card.dataset.address.match(/\b\d{5}\b/g) || []).some(value => value.startsWith(postal));
+                card.hidden = !onDay || !afterDate || !inZip || (selected.length > 0 && match === undefined) ||
+                    !terms.every(term => card.searchText.includes(term));
+                card.dataset.color = match === undefined ? '#586779' : palette[match%palette.length];
+                if (!selected.length && card.choices.length > 1) card.dataset.color = '#df8906';
+                card.style.setProperty('--pin',card.dataset.color);
             });
             const count = visible().length;
             noResults.hidden = count > 0 || !cards.length;
             resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : ' distributions');
-            reset.hidden = !service.value && !search.value && !from?.value && !days.length && now.getAttribute('aria-pressed') !== 'true' && near.getAttribute('aria-pressed') !== 'true';
+            reset.hidden = !selected.length && !postal && !search.value && !from?.value && !days.length && near.getAttribute('aria-pressed') !== 'true';
         };
         const mapbox = config.mapbox && window.mapboxgl ? createMapboxFinder(mapElement, status, config.mapbox) : null;
         const refresh = async () => {
@@ -252,10 +276,19 @@
             filter();
             const matches = visible();
             if (!cards.length) {
+                panel.classList.add('scgc-list-only');
                 panel.querySelector('.scgc-map-column').hidden = true;
                 return;
             }
-            if (mapbox) return mapbox.render(matches);
+            if (mapbox) {
+                cards.forEach(card => {
+                    const control = card.querySelector('.scgc-show-map');
+                    if (control) control.hidden = !card.dataset.address;
+                });
+                const root = panel.closest('.scgc-connect');
+                if (root.dataset.mode === 'list' && near.getAttribute('aria-pressed') !== 'true') return;
+                return mapbox.render(matches);
+            }
             panel.classList.add('scgc-list-only');
             panel.querySelector('.scgc-map-column').hidden = true;
         };
@@ -270,12 +303,8 @@
             refine.setAttribute('aria-expanded',String(!options.hidden));
             refine.querySelector('span').textContent = options.hidden ? '+' : '−';
         });
-        for (const button of [now,...dayButtons]) {
-            button.addEventListener('click', () => {
-                button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed') !== 'true'));
-                changeFilters();
-            });
-        }
+        dayButtons.concat(choices).forEach(input => input.addEventListener('change', changeFilters));
+        zip.addEventListener('input',changeFilters);
         if (mapbox && navigator.geolocation) {
             near.hidden = false;
             near.addEventListener('click', () => {
@@ -297,21 +326,28 @@
                 }, {timeout:10000,maximumAge:60000});
             });
         }
-        service?.addEventListener('change', changeFilters);
         search.addEventListener('input', changeFilters);
         from?.addEventListener('change', changeFilters);
         reset.addEventListener('click', () => {
             search.value = '';
-            dayButtons.concat(now,near).forEach(button => button.setAttribute('aria-pressed','false'));
+            zip.value = '';
+            dayButtons.concat(choices).forEach(input => {input.checked = false;});
+            near.setAttribute('aria-pressed','false');
             mapbox?.nearby(null,cards);
             if (from) from.value = '';
-            if (service) service.value = '';
             changeFilters();
             search.focus();
         });
         cards.forEach(card => {
             card.querySelector('.scgc-show-map')?.addEventListener('click', async () => {
-                if (mapbox) return mapbox.focus(card);
+                if (!mapbox) return;
+                const root = panel.closest('.scgc-connect');
+                if (root.dataset.mode === 'list') {
+                    root.dataset.mode = 'map';
+                    root.querySelectorAll('.scgc-modes button').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.mode === 'map')));
+                    await refresh();
+                }
+                return mapbox.focus(card);
             });
         });
         return refresh;
@@ -320,7 +356,9 @@
         document.querySelectorAll('.scgc-connect').forEach(root => {
             const modes = root.querySelector('.scgc-modes');
             modes.hidden = !config.mapbox || !window.mapboxgl;
-            root.dataset.mode = 'list';
+            root.dataset.mode = modes.hidden ? 'list' : (root.dataset.format || 'map');
+            if (root.clientWidth && root.clientWidth <= 810 && root.dataset.mode === 'split') root.dataset.mode = 'list';
+            modes.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.mode === root.dataset.mode)));
             const panels = [...root.querySelectorAll('.scgc-panel')];
             const refreshers = panels.map(initPanel);
             const switches = [...root.querySelectorAll('.scgc-switch button')];
@@ -330,8 +368,6 @@
                 panels.forEach((panel,i) => { if (!panel.hidden) refreshers[i](); });
             }));
             const select = (value) => {
-                root.dataset.mode = 'list';
-                modes.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.mode === 'list')));
                 switches.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === value)));
                 panels.forEach((panel, i) => {panel.hidden = panel.dataset.view !== value; if (!panel.hidden) refreshers[i]();});
             };

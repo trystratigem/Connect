@@ -13,6 +13,7 @@ final class SCGC_Admin {
         'scgc-updates' => 'Updates',
     ];
     private const PER_PAGE = 25;
+    private const DRAFT_LIMIT = 100;
 
     public static function init() {
         add_action('admin_post_scgc_publish', [self::class,'publish_batch']);
@@ -88,13 +89,12 @@ final class SCGC_Admin {
             wp_localize_script('scgc-admin', 'SCGA_LOCATIONS', ['url' => admin_url('admin-ajax.php'), 'nonce' => wp_create_nonce('scgc_workspace_locations')]);
         }
         if (in_array($page, ['scgc-locations','scgc-agencies'], true) && self::query('edit') !== '') {
-            $settings = get_option(SCG_Connect::OPTION, []);
             $saved = [];
             foreach (get_posts(['post_type'=>SCG_Connect::LOCATION,'post_status'=>'publish','numberposts'=>-1,'fields'=>'ids']) as $id) {
                 $address = SCG_Connect::meta($id,'address');
                 if ($address) $saved[$address] = true;
             }
-            wp_localize_script('scgc-admin','SCGA_ADDRESS', ['saved'=>array_keys($saved),'token'=>!empty($settings['autofill']) ? ($settings['mapbox'] ?? '') : '']);
+            wp_localize_script('scgc-admin','SCGA_ADDRESS', ['saved'=>array_keys($saved)]);
         }
     }
 
@@ -213,6 +213,9 @@ final class SCGC_Admin {
             echo '</div>';
         }
         echo '</section><section class="scga-panel"><h2>Website shortcodes</h2><p class="scga-muted">Place these in an Elementor Shortcode widget or a WordPress page.</p>';
+        if (current_user_can('manage_options')) {
+            self::button('See all nine finder layouts',self::url('scgc-settings'));
+        }
         foreach (['[connect_agencies]' => 'Partner agency locator', '[connect_distributions]' => 'Mobile distribution calendar', '[connect]' => 'Both views'] as $shortcode => $label) {
             printf('<div class="scga-code"><span>%s</span><div><code>%s</code><button type="button" class="scga-button scga-copy" data-copy="%s">Copy</button></div></div>', esc_html($label), esc_html($shortcode), esc_attr($shortcode));
         }
@@ -291,7 +294,7 @@ final class SCGC_Admin {
         if (!in_array($page, ['scgc-locations','scgc-agencies','scgc-distributions'], true)) wp_die('Invalid list.');
         check_admin_referer('scgc_publish_' . $page);
         $ids = array_unique(array_map('absint', (array) ($_POST['records'] ?? [])));
-        if (!$ids || count($ids) > self::PER_PAGE) wp_die('Select drafts on this page first.');
+        if (!$ids || count($ids) > self::DRAFT_LIMIT) wp_die('Select drafts on this page first.');
         $type = self::type($page);
         if (!self::can_publish($type)) wp_die('You do not have permission to publish.');
         $sites = [];
@@ -299,7 +302,7 @@ final class SCGC_Admin {
         $slots = [];
         foreach ($ids as $id) {
             $post = get_post($id);
-            if (!$id || !$post || $post->post_type !== $type || $post->post_status !== 'draft' || !current_user_can('edit_post',$id) || !self::can_publish($type)) wp_die('Reload the list and choose drafts you can publish.');
+            if (!$id || !$post || $post->post_type !== $type || $post->post_status !== 'draft' || !current_user_can('edit_post',$id)) wp_die('Reload the list and choose drafts you can publish.');
             if (!trim($post->post_title)) wp_die('Add a name to each selected draft.');
             if ($type === SCG_Connect::LOCATION) {
                 if (($page === 'scgc-agencies') !== (SCG_Connect::meta($id,'agency') === '1')) wp_die('Select drafts from the same directory.');
@@ -323,7 +326,7 @@ final class SCGC_Admin {
             $events[] = $id;
         }
         foreach ($sites as $site) {
-            if (!trim(get_the_title($site)) || !SCG_Connect::meta($site,'address')) wp_die('Complete each draft name and street address before publishing.');
+            if (!trim(get_the_title($site)) || !trim((string) SCG_Connect::meta($site,'address'))) wp_die('Complete each draft name and street address before publishing.');
         }
         $count = 0;
         foreach (array_merge(array_values($sites),$events) as $id) {
@@ -333,7 +336,7 @@ final class SCGC_Admin {
             if (is_wp_error($result) || !$result || get_post_status($id) !== 'publish') break;
             $count++;
         }
-        wp_safe_redirect(self::url($page,['status'=>'unpublished','released'=>$count,'remaining'=>count($sites)+count($events)-$count]));
+        wp_safe_redirect(self::url($page,['status'=>'drafts','released'=>$count,'remaining'=>count($sites)+count($events)-$count]));
         exit;
     }
 
@@ -343,15 +346,18 @@ final class SCGC_Admin {
         $agency = $page === 'scgc-agencies';
         $filter = self::query('status', $is_event ? 'upcoming' : 'all');
         $options = $is_event ? ['publish'=>'Monthly date editor', 'upcoming' => 'Scheduled / upcoming', 'all' => 'All records', 'unpublished' => 'Unpublished', 'trash' => 'Trash'] : ['all' => 'All records', 'publish' => 'Published', 'unpublished' => 'Unpublished', 'hidden' => 'Hidden', 'unmapped' => 'Missing address', 'trash' => 'Trash'];
+        $can_publish = self::can_publish($type);
+        if ($can_publish) $options['drafts'] = 'Drafts for bulk publishing';
         if (!isset($options[$filter])) $filter = $is_event ? 'upcoming' : 'all';
         $search = self::query('q');
         $paged = max(1, absint(self::query('scga_p', '1')));
         $args = self::editable_args($type);
-        $args['posts_per_page'] = self::PER_PAGE;
+        $args['posts_per_page'] = $filter === 'drafts' ? self::DRAFT_LIMIT : self::PER_PAGE;
         $args['paged'] = $paged;
         $args['orderby'] = $is_event ? ['date' => 'DESC', 'ID' => 'DESC'] : ['title' => 'ASC', 'ID' => 'ASC'];
         $meta = [];
         if ($filter === 'trash') $args['post_status'] = 'trash';
+        elseif ($filter === 'drafts') $args['post_status'] = ['draft'];
         elseif ($filter === 'unpublished') $args['post_status'] = array_values(array_diff($args['post_status'], ['publish']));
         elseif (in_array($filter, ['publish', 'hidden', 'upcoming'], true)) $args['post_status'] = 'publish';
         if ($page === 'scgc-locations') $meta[] = ['relation'=>'OR', ['key'=>'_scgc_agency','compare'=>'NOT EXISTS'], ['key'=>'_scgc_agency','value'=>'1','compare'=>'!=']];
@@ -371,11 +377,14 @@ final class SCGC_Admin {
         $results = new WP_Query($args);
         if ($search !== '') remove_filter('posts_search', [self::class, 'search_sql'], 10);
         echo '<div class="scga-heading">';
-        self::heading(self::PAGES[$page], $is_event ? 'Schedule and manage mobile food distributions.' : ($agency ? 'Locations shown in the partner agency locator.' : 'Reusable locations for agencies and mobile distributions.'));
+        self::heading(self::PAGES[$page], $filter === 'drafts' ? 'Select drafts to publish. Only the checked records and any linked draft locations you include will go live.' : ($is_event ? 'Schedule and manage mobile food distributions.' : ($agency ? 'Locations shown in the partner agency locator.' : 'Reusable locations for agencies and mobile distributions.')));
         echo '<div class="scga-actions">';
         if ($is_event) self::button('Distribution locations', self::url('scgc-locations'));
         if ($page === 'scgc-locations') self::button('Back to distributions', self::url('scgc-distributions'));
-        if (self::can_publish($type) && $filter !== 'unpublished') self::button('Review and publish drafts', self::url($page, ['status'=>'unpublished']));
+        if ($can_publish) {
+            if ($filter === 'drafts') self::button('Back to records', self::url($page));
+            else self::button('Bulk publish', self::url($page, ['status'=>'drafts']), true);
+        }
         if ($is_event) self::button('Monthly date editor', self::url($page, ['status'=>'publish']));
         if (current_user_can('manage_options')) self::button('Import CSV', self::url('scgc-import'));
         if (self::can_create($type)) self::button($is_event ? 'Schedule distribution' : ($agency ? 'Add agency' : 'Add distribution location'), self::url($page, ['edit' => 'new']), true);
@@ -386,12 +395,19 @@ final class SCGC_Admin {
         echo '</select></label><button class="scga-button" type="submit">Filter</button>';
         if ($search !== '') self::button('Clear', self::url($page, ['status' => $filter]));
         printf('<span class="scga-record-count">%s records</span></form>', esc_html(number_format_i18n($results->found_posts)));
-        $publish = $filter === 'unpublished' && $results->posts && self::can_publish($type);
+        $draft_ids = [];
+        if ($can_publish && in_array($filter, ['all','unpublished','drafts'],true)) {
+            foreach ($results->posts as $draft) {
+                if ($draft->post_status === 'draft' && current_user_can('edit_post',$draft->ID)) $draft_ids[] = $draft->ID;
+            }
+        }
+        $publish = count($draft_ids) > 0;
         if ($publish) {
             echo '<form id="scga-publish" method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="scgc_publish"><input type="hidden" name="origin" value="' . esc_attr($page) . '">';
             wp_nonce_field('scgc_publish_' . $page);
-            echo '<label><input type="checkbox" id="scga-all"> Select all drafts on this page</label>';
-            if ($is_event) echo '<label><input type="checkbox" name="sites" value="1"> Also publish linked draft locations</label>';
+            echo '<strong>Bulk publish</strong>';
+            printf('<label><input type="checkbox" id="scga-all"> Select all drafts on this page (%d)</label>',count($draft_ids));
+            if ($is_event && self::can_publish(SCG_Connect::LOCATION)) echo '<label><input type="checkbox" name="sites" value="1"> Also publish linked draft locations</label>';
             echo '<button class="scga-button scga-primary" type="submit">Publish selected</button></form>';
         }
         $bulk = $is_event && $filter === 'publish';
@@ -401,15 +417,27 @@ final class SCGC_Admin {
             wp_nonce_field('scgc_dates');
             echo '<p>Pick a new date for each distribution you want to repeat. Blank rows are skipped. Original dates stay published. Copies keep the times, instructions and registration links.</p><button class="scga-button">Publish new dates</button></form>';
         }
-        if (!$results->posts && $is_event && $filter === 'upcoming' && !$search) echo '<p class="scga-empty">We’re working on scheduling upcoming distributions. Please check back soon.</p>';
+        if (!$results->posts && $filter === 'drafts' && !$search) {
+            echo '<div class="scga-empty"><h3>No drafts to publish</h3><p>New CSV imports and records saved as drafts appear here.</p>';
+            self::button('View published records', self::url($page,['status'=>$is_event?'upcoming':'publish']));
+            echo '</div>';
+        }
+        elseif (!$results->posts && $is_event && $filter === 'upcoming' && !$search) echo '<p class="scga-empty">We’re working on scheduling upcoming distributions. Please check back soon.</p>';
         elseif (!$results->posts) echo '<div class="scga-empty"><span class="dashicons dashicons-search" aria-hidden="true"></span><h3>No records found</h3><p>Try a different search or add a new record.</p></div>';
         else {
-            echo '<div class="scga-table-scroll"><table class="scga-table"><thead><tr><th>Name</th><th>' . ($is_event ? 'Schedule' : 'Phone') . '</th><th>' . ($is_event ? 'Location' : 'Street address') . '</th><th>Status</th><th><span class="screen-reader-text">Actions</span></th></tr></thead><tbody>';
+            echo '<div class="scga-table-scroll"><table class="scga-table"><thead><tr>' . ($publish ? '<th class="scga-select-col">Select</th>' : '') . '<th>Name</th><th>' . ($is_event ? 'Schedule' : 'Phone') . '</th><th>' . ($is_event ? 'Location' : 'Street address') . '</th><th>Status</th><th><span class="screen-reader-text">Actions</span></th></tr></thead><tbody>';
             foreach ($results->posts as $post) {
                 if (!current_user_can('edit_post', $post->ID)) continue;
                 $id = $post->ID;
-                echo '<tr><td>';
-                if ($publish && $post->post_status === 'draft') printf('<input form="scga-publish" type="checkbox" name="records[]" value="%d" aria-label="%s"> ', $id,esc_attr('Publish '.$post->post_title));
+                echo '<tr>';
+                if ($publish) {
+                    echo '<td class="scga-select-col">';
+                    if (in_array($id,$draft_ids,true)) {
+                        printf('<input form="scga-publish" type="checkbox" name="records[]" value="%d" aria-label="%s">', $id, esc_attr('Publish '.$post->post_title));
+                    }
+                    echo '</td>';
+                }
+                echo '<td>';
                 echo '<strong>' . esc_html($post->post_title ?: '(Untitled)') . '</strong>';
                 if ($is_event && SCG_Connect::meta($id, 'type')) echo '<span class="scga-subline">' . esc_html(SCG_Connect::meta($id, 'type')) . '</span>';
                 echo '</td><td>';

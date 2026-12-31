@@ -1,4 +1,4 @@
-# Connect 0.7.0
+# Connect 0.7.2
 
 Connect manages partner agencies and mobile food distributions in WordPress. Each partner has its own address. Open Distributions → Distribution locations to manage reusable stops. Existing distribution links remain valid.
 
@@ -14,15 +14,25 @@ Go to Review drafts, select the rows to publish, and choose Publish selected. Ea
 
 In Settings add a distribution type and a short description, then save settings. Saved types appear on the distribution editor and the public finder. The location picker searches distribution sites by name and street address. Editing a selection clears its saved ID until a matching site is chosen.
 
-## Finder
+## Finder layouts
 
-Use [connect], [connect_agencies] or [connect_distributions]. Public addresses omit ZIP codes and use FL for Florida. Finder search and directions use the complete address. Connect formats recognizable times with AM or PM. Open now checks scheduled event times or agency hours such as Mon–Fri 9:00 AM – 2:00 PM. Staff should review free-text exceptions before publishing.
+Go to Connect → Settings → Finder layouts and shortcodes. Copy any of the following into a WordPress Shortcode block or the Elementor Shortcode widget.
+
+| View | Map with filters | Searchable list | Cards and map |
+|---|---|---|---|
+| Partner agencies | `[connect_agencies_map]` | `[connect_agencies_list]` | `[connect_agencies_split]` |
+| Distributions | `[connect_distributions_map]` | `[connect_distributions_list]` | `[connect_distributions_split]` |
+| Unified | `[connect_unified_map]` | `[connect_unified_list]` | `[connect_unified_split]` |
+
+The nine layout-specific codes keep their layouts. Set independent defaults for `[connect_agencies]`, `[connect_distributions]` and `[connect]`. Unified embeds include both tabs. Maps require a public Mapbox token and WebGL. Otherwise visitors get the list with directions. Small screens offer map and list views in place of side-by-side panes.
+
+Filter by ZIP, organization, city, day, service or distribution type. Multiple selections within a filter match any of those choices. Published times remain visible on the details cards.
 
 ## Maps
 
 Set a website-restricted public Mapbox token in Settings to enable the interactive finder. Without one, list search and directions still work. Mapbox supplies the map and address lookup. Its Streets map includes OpenStreetMap data. Published addresses are sent to Mapbox to locate markers. Near me requests browser permission and uses location on the page. An address link or Get directions opens Google Maps through a directions URL. No Google API credential is required.
 
-Staff can reuse existing addresses without credentials. Optional street suggestions send typed addresses to Mapbox Geocoding with permanent storage enabled and may incur charges. Enable suggestions only after checking your account's access and pricing.
+Staff can enter addresses manually or select a saved address. The address editor matches saved records locally. No address is sent to a geocoder while typing. The public Mapbox finder looks up published addresses when loading pins. No manual coordinates are needed. Map loads and temporary geocoding have separate usage allowances.
 
 ## GitHub testing updates
 

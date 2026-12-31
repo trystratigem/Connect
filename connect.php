@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.7.0
+ * Version: 0.7.2
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.7.0';
+    const VERSION = '0.7.2';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -29,9 +29,14 @@ final class SCG_Connect {
         add_filter('manage_' . self::EVENT . '_posts_columns', [self::class, 'event_columns']);
         add_action('manage_' . self::EVENT . '_posts_custom_column', [self::class, 'event_column'], 10, 2);
         add_action('admin_init', [self::class, 'settings']);
+        // Explicit layout tags are stable even if a workspace default changes.
         add_shortcode('connect', [self::class, 'shortcode']);
-        add_shortcode('connect_agencies', static function () { return self::shortcode(['view' => 'agencies']); });
-        add_shortcode('connect_distributions', static function () { return self::shortcode(['view' => 'distributions']); });
+        foreach (self::VIEWS as $view=>$label) {
+            if ($view !== 'both') add_shortcode('connect_' . $view, static fn()=>self::shortcode(['view'=>$view]));
+            foreach (self::FORMATS as $format=>$title) {
+                add_shortcode(self::tag($view,$format), static fn()=>self::shortcode(['view'=>$view,'format'=>$format]));
+            }
+        }
     }
 
     public static function types() {
@@ -90,7 +95,11 @@ final class SCG_Connect {
             add_settings_error(self::OPTION, 'token', 'Enter a public Mapbox token beginning with pk.');
             $token = get_option(self::OPTION, [])['mapbox'] ?? '';
         }
-        $options = ['mapbox'=>sanitize_text_field($token), 'autofill'=>!empty($input['autofill']) && $token !== '', 'types'=>[]];
+        $options = ['mapbox'=>sanitize_text_field($token), 'types'=>[]];
+        foreach (self::VIEWS as $view=>$label) {
+            $format = $input['formats'][$view] ?? 'map';
+            $options['formats'][$view] = is_string($format) && isset(self::FORMATS[$format]) ? $format : 'map';
+        }
         foreach (['services','eligibility'] as $key) {
             $list = $input[$key] ?? [];
             if (is_string($list)) $list = explode("\n", $list);
@@ -143,11 +152,41 @@ final class SCG_Connect {
         echo '</div><button type="button" class="scga-button" data-remove>Remove</button></div>';
     }
 
+    private const VIEWS = ['agencies'=>'Partner agencies', 'distributions'=>'Mobile distributions', 'both'=>'Unified finder'];
+    private const FORMATS = ['map'=>'Map', 'list'=>'List', 'split'=>'Split'];
+
+    private static function tag($view, $format) {
+        return 'connect_' . ($view === 'both' ? 'unified' : $view) . '_' . $format;
+    }
+
+    private static function shortcode_settings() {
+        $defaults = get_option(self::OPTION, [])['formats'] ?? [];
+        echo '<section class="scga-panel scga-formats"><h2>Finder layouts and shortcodes</h2>';
+        echo '<p>Map opens with a large map and filters. List opens with searchable cards. Split shows results beside the map. Visitors can switch views on smaller screens.</p>';
+        foreach (self::VIEWS as $view=>$heading) {
+            $legacy = $view === 'both' ? 'connect' : 'connect_' . $view;
+            echo '<fieldset><legend>' . esc_html($heading) . '</legend>';
+            printf('<label>Default for <code>[%s]</code> <select name="%s[formats][%s]">', esc_html($legacy), self::OPTION, esc_attr($view));
+            foreach (self::FORMATS as $format=>$title) {
+                printf('<option value="%s"%s>%s</option>',esc_attr($format),selected($defaults[$view] ?? 'map',$format,false),esc_html($title));
+            }
+            echo '</select></label><div class="scga-format-grid">';
+            foreach (self::FORMATS as $format=>$title) {
+                $code = '[' . self::tag($view,$format) . ']';
+                echo '<div class="scga-format-card"><div aria-hidden="true" class="scga-demo scga-demo-' . esc_attr($format) . '"><i></i><i></i><i></i></div>';
+                printf('<strong>%s</strong><code>%s</code><button type="button" class="scga-button scga-copy" data-copy="%s" aria-label="%s">Copy</button></div>',esc_html($title),esc_html($code),esc_attr($code),esc_attr('Copy '.$heading.' '.$title.' shortcode'));
+            }
+            echo '</div></fieldset>';
+        }
+        echo '</section>';
+    }
+
     public static function settings_page() {
         if (!current_user_can('manage_options')) return;
         $settings = get_option(self::OPTION, []);
         echo '<div class="wrap"><h1>Connect settings</h1><form method="post" action="options.php" class="scga-settings">';
         settings_fields('scgc_settings');
+        self::shortcode_settings();
         if (function_exists('settings_errors')) settings_errors(self::OPTION);
         if (isset($_GET['settings-updated']) && !get_settings_errors(self::OPTION)) echo '<p class="scga-notice" role="status">Settings saved.</p>';
         foreach (['types'=>'Distribution types','services'=>'Agency services','eligibility'=>'Eligibility requirements'] as $key=>$title) {
@@ -162,8 +201,7 @@ final class SCG_Connect {
         echo '<section class="scga-panel"><h2>Mapbox</h2>';
         printf('<label class="scga-field"><span>Public access token</span><input type="text" name="%s[mapbox]" value="%s" placeholder="pk.…"></label>', self::OPTION, esc_attr($settings['mapbox'] ?? ''));
         echo '<p>Use a public token restricted to this website. The finder works as a list without a token.</p>';
-        printf('<label class="scga-check"><input type="checkbox" name="%s[autofill]" value="1" %s> Suggest new street addresses as staff type</label>', self::OPTION, checked(!empty($settings['autofill']), true, false));
-        echo '<p>Address suggestions send text to Mapbox and use paid permanent geocoding. Check account access before enabling. Previously saved addresses are available for free.</p></section>';
+        echo '<p>Enter a full street address or reuse a saved one. Mapbox places pins when the finder loads. No coordinates are needed.</p></section>';
         submit_button('Save settings');
         echo '</form></div>';
     }
@@ -391,19 +429,23 @@ final class SCG_Connect {
     private static function panel($view) {
         $agencies = $view === 'agencies';
         $choices = $agencies ? self::choices('services') : array_column(self::distribution_types(),'name');
-        printf('<section class="scgc-panel" data-view="%s" data-zone="%s">', esc_attr($view), esc_attr(wp_timezone()->getName()));
+        printf('<section class="scgc-panel" data-view="%s" >', esc_attr($view));
         echo '<div class="scgc-layout"><aside class="scgc-sidebar">';
-        echo '<div class="scgc-toolbar"><div class="scgc-searchbox"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input type="search" aria-label="Search by name, city or ZIP code" class="scgc-search" placeholder="Name, city or ZIP code"></div>';
-        echo '<div class="scgc-actions"><button type="button" class="scgc-now" aria-pressed="false">Open now</button><button type="button" class="scgc-refine" aria-expanded="false">Filters <span aria-hidden="true">+</span></button><button type="button" class="scgc-near" hidden>Near me</button></div>';
-        echo '<div class="scgc-options" hidden><fieldset><legend>Day of the week</legend><div class="scgc-days">';
-        foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $i=>$day) {
-            printf('<button type="button" data-day="%d" aria-pressed="false">%s</button>', ($i+1)%7, $day);
+        echo '<div class="scgc-toolbar">';
+        echo '<div class="scgc-search-pair"><label>ZIP code<input type="search" class="scgc-zip" inputmode="numeric" maxlength="5" placeholder="Enter ZIP"></label>';
+        printf('<label>%s<input type="search" class="scgc-search" placeholder="Name or city"></label></div>', $agencies ? 'Agency name or city' : 'Site name or city');
+        echo '<div class="scgc-actions"><button type="button" class="scgc-near" aria-pressed="false" hidden>Near me</button><button type="button" class="scgc-refine" aria-expanded="false">Filters <span aria-hidden="true">+</span></button></div>';
+        echo '<div class="scgc-options"><fieldset><legend>Choose a day</legend><div class="scgc-days">';
+        foreach (['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] as $index=>$name) {
+            printf('<label><input type="checkbox" data-day="%d">%s</label>', ($index+1)%7, $name);
         }
-        echo '</div></fieldset>';
-        if (!$agencies) echo '<label>From date<input type="date" class="scgc-from"></label>';
-        echo '<label>' . ($agencies ? 'Service' : 'Distribution type') . '<select class="scgc-service"><option value="">All options</option>';
-        foreach ($choices as $choice) echo '<option>' . esc_html($choice) . '</option>';
-        echo '</select></label><small>Open now uses posted hours in the local time zone. Call ahead for exceptions.</small></div></div>';
+        echo '</div></fieldset><fieldset><legend>' . ($agencies ? 'Services' : 'Distribution types') . '</legend><div class="scgc-choices">';
+        foreach ($choices as $index=>$choice) {
+            printf('<label><input type="checkbox" data-choice="%d" value="%s"><i aria-hidden="true"></i>%s</label>', $index,esc_attr($choice),esc_html($choice));
+        }
+        echo '</div><small class="scgc-multi"><i></i> Multiple services</small></fieldset>';
+        if (!$agencies) echo '<label class="scgc-date-filter">Starting on<input type="date" class="scgc-from"></label>';
+        echo '</div></div>';
         echo '<div class="scgc-meta"><span class="scgc-result-count" role="status"></span><button type="button" class="scgc-reset" hidden>Reset</button></div><div class="scgc-list">';
         $count = 0;
         if ($view === 'agencies') {
@@ -426,24 +468,22 @@ final class SCG_Connect {
         if (!$count) echo '<p class="scgc-scheduling">' . ($view === 'agencies' ? 'No partner agencies are currently listed.' : 'We’re working on scheduling upcoming distributions. Please check back soon.') . '</p>';
         echo '<p class="scgc-no-results" hidden>No matches. Try another ZIP or clear the filters.</p></div></aside>';
         echo '<div class="scgc-map-column"><div class="scgc-map" aria-label="Food assistance map"></div>';
-        echo '<div class="scgc-key" aria-label="Map legend">';
-        foreach (['pantry'=>'Pantry','meal'=>'Meals','delivery'=>'Delivery','event'=>'Distribution'] as $key=>$caption) {
-            if (($key === 'event') === $agencies) continue;
-            printf('<span data-category="%s"><i></i>%s</span>', $key, esc_html($caption));
-        }
-        echo '</div><p class="scgc-map-status" role="status"></p></div></div></section>';
+        echo '<p class="scgc-map-status" role="status"></p></div></div></section>';
     }
 
     public static function shortcode($atts = []) {
-        $atts = shortcode_atts(['view' => 'both'], $atts, 'connect');
+        $atts = shortcode_atts(['view' => 'both','format'=>''], $atts, 'connect');
         $view = in_array($atts['view'], ['agencies', 'distributions'], true) ? $atts['view'] : 'both';
+        $default = get_option(self::OPTION, [])['formats'][$view] ?? 'map';
+        $format = is_string($atts['format']) && isset(self::FORMATS[$atts['format']]) ? $atts['format'] : $default;
+        if (!is_string($format) || !isset(self::FORMATS[$format])) $format = 'map';
         self::assets();
         ob_start();
-        echo '<div class="scgc-connect"><div class="scgc-top"><h2>Find food near you</h2>';
+        printf('<div class="scgc-connect" data-format="%s" data-mode="list"><div class="scgc-top"><h2>Find food near you</h2>',esc_attr($format));
         if ($view === 'both') {
             echo '<div class="scgc-switch" aria-label="Food assistance"><button type="button" data-view="agencies" aria-pressed="true">Partner agencies</button><button type="button" data-view="distributions" aria-pressed="false">Mobile distributions</button></div>';
         }
-        echo '<div class="scgc-modes" hidden><button type="button" data-mode="list" aria-pressed="true">List</button><button type="button" data-mode="map" aria-pressed="false">Map</button></div></div>';
+        echo '<div class="scgc-modes" hidden aria-label="Results display"><button type="button" data-mode="list" aria-pressed="true">List</button><button type="button" data-mode="map" aria-pressed="false">Map</button><button type="button" data-mode="split" aria-pressed="false">Split</button></div></div>';
         if ($view === 'both') {
             self::panel('agencies'); self::panel('distributions');
         } else self::panel($view);
