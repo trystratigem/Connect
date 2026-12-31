@@ -14,7 +14,13 @@
                 const item = document.createElement('div');
                 item.className = 'scgc-card';
                 for (const node of card.children) {
-                    if (!node.matches('button')) item.append(node.cloneNode(true));
+                    if (node.matches('.scgc-show-map')) continue;
+                    const copy = node.cloneNode(true);
+                    if (copy.matches('.scgc-info')) {
+                        copy.removeAttribute('aria-describedby');
+                        copy.setAttribute('aria-expanded','false');
+                    }
+                    item.append(copy);
                 }
                 content.append(item);
             });
@@ -60,8 +66,6 @@
                 status.textContent = 'Could not locate this address. Use the directions link.';
                 return;
             }
-            if (root.dataset.mode !== 'split') root.dataset.mode = 'map';
-            root.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.mode === root.dataset.mode)));
             map.resize();
             details([card],point);
             map.flyTo({center: point, zoom: 15, duration: 500});
@@ -270,11 +274,12 @@
             resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : ' distributions');
             reset.hidden = !selected.length && !postal && !search.value && !from?.value && !days.length && near.getAttribute('aria-pressed') !== 'true';
         };
-        const mapbox = config.mapbox && window.mapboxgl ? createMapboxFinder(mapElement, status, config.mapbox) : null;
+        const mapbox = mapElement && config.mapbox && window.mapboxgl ? createMapboxFinder(mapElement, status, config.mapbox) : null;
         const refresh = async () => {
             if (panel.hidden) return;
             filter();
             const matches = visible();
+            if (!mapElement) return;
             if (!cards.length) {
                 panel.classList.add('scgc-list-only');
                 panel.querySelector('.scgc-map-column').hidden = true;
@@ -285,8 +290,6 @@
                     const control = card.querySelector('.scgc-show-map');
                     if (control) control.hidden = !card.dataset.address;
                 });
-                const root = panel.closest('.scgc-connect');
-                if (root.dataset.mode === 'list' && near.getAttribute('aria-pressed') !== 'true') return;
                 return mapbox.render(matches);
             }
             panel.classList.add('scgc-list-only');
@@ -341,32 +344,95 @@
         cards.forEach(card => {
             card.querySelector('.scgc-show-map')?.addEventListener('click', async () => {
                 if (!mapbox) return;
-                const root = panel.closest('.scgc-connect');
-                if (root.dataset.mode === 'list') {
-                    root.dataset.mode = 'map';
-                    root.querySelectorAll('.scgc-modes button').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.mode === 'map')));
-                    await refresh();
-                }
                 return mapbox.focus(card);
             });
         });
         return refresh;
     };
+    // Map popups clone list content. Delegation lets both copies use the same tooltip.
+    function installTypeHelp() {
+        const tooltip = document.createElement('div');
+        tooltip.className = 'scgc-type-tooltip';
+        tooltip.setAttribute('role','tooltip');
+        tooltip.id = 'scgc-help-' + Math.random().toString(36).slice(2);
+        tooltip.hidden = true;
+        let target;
+        let pinned = false;
+        let hideTimer;
+        const trigger = node => node?.closest?.('.scgc-connect .scgc-info');
+        function close() {
+            clearTimeout(hideTimer);
+            if (!target) return;
+            target.setAttribute('aria-expanded','false');
+            target.removeAttribute('aria-describedby');
+            tooltip.hidden = true;
+            tooltip.remove();
+            target = null;
+            pinned = false;
+        }
+        function show(button) {
+            clearTimeout(hideTimer);
+            if (button === target) return;
+            close();
+            target = button;
+            tooltip.textContent = button.dataset.help;
+            document.body.append(tooltip);
+            tooltip.hidden = false;
+            button.setAttribute('aria-expanded','true');
+            button.setAttribute('aria-describedby',tooltip.id);
+            const box = button.getBoundingClientRect();
+            const maxLeft = document.documentElement.clientWidth - tooltip.offsetWidth - 10;
+            const x = Math.min(maxLeft, Math.max(10, box.left + (box.width-tooltip.offsetWidth)/2));
+            const below = box.bottom+9;
+            const y = below+tooltip.offsetHeight <= window.innerHeight-8 ? below : box.top-tooltip.offsetHeight-9;
+            tooltip.style.left = Math.max(8,x)+'px';
+            tooltip.style.top = Math.max(8,y)+'px';
+        }
+        function leave() {
+            if (!pinned) hideTimer = setTimeout(close,180);
+        }
+        document.addEventListener('pointerover',event => {
+            if (event.pointerType !== 'mouse') return;
+            const button = trigger(event.target);
+            if (button) show(button);
+            if (tooltip.contains(event.target)) clearTimeout(hideTimer);
+        });
+        document.addEventListener('pointerout',event => {
+            if (event.pointerType === 'mouse' && (trigger(event.target) || tooltip.contains(event.target))) leave();
+        });
+        document.addEventListener('focusin',event => {
+            const button = trigger(event.target);
+            if (button) show(button);
+            else if (target && !tooltip.contains(event.target)) close();
+        });
+        document.addEventListener('focusout',event => {
+            if (target && event.target === target && !tooltip.contains(event.relatedTarget)) close();
+        });
+        document.addEventListener('click',event => {
+            const button = trigger(event.target);
+            if (!button) {
+                if (target && !tooltip.contains(event.target)) close();
+                return;
+            }
+            if (target === button && pinned) return close();
+            show(button);
+            pinned = true;
+        });
+        document.addEventListener('keydown',event => {
+            if (event.key === 'Escape') close();
+        });
+        window.addEventListener('resize',close);
+        document.addEventListener('scroll',event => {
+            if (target && event.target !== tooltip) close();
+        },true);
+    }
+
     const init = () => {
+        if (document.querySelector?.('.scgc-connect')) installTypeHelp();
         document.querySelectorAll('.scgc-connect').forEach(root => {
-            const modes = root.querySelector('.scgc-modes');
-            modes.hidden = !config.mapbox || !window.mapboxgl;
-            root.dataset.mode = modes.hidden ? 'list' : (root.dataset.format || 'map');
-            if (root.clientWidth && root.clientWidth <= 810 && root.dataset.mode === 'split') root.dataset.mode = 'list';
-            modes.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.mode === root.dataset.mode)));
             const panels = [...root.querySelectorAll('.scgc-panel')];
             const refreshers = panels.map(initPanel);
             const switches = [...root.querySelectorAll('.scgc-switch button')];
-            modes.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
-                root.dataset.mode = button.dataset.mode;
-                modes.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed',String(item === button)));
-                panels.forEach((panel,i) => { if (!panel.hidden) refreshers[i](); });
-            }));
             const select = (value) => {
                 switches.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === value)));
                 panels.forEach((panel, i) => {panel.hidden = panel.dataset.view !== value; if (!panel.hidden) refreshers[i]();});

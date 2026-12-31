@@ -1,4 +1,4 @@
-# Connect 0.7.2
+# Connect 0.7.4
 
 Connect manages partner agencies and mobile food distributions in WordPress. Each partner has its own address. Open Distributions → Distribution locations to manage reusable stops. Existing distribution links remain valid.
 
@@ -14,19 +14,25 @@ Go to Review drafts, select the rows to publish, and choose Publish selected. Ea
 
 In Settings add a distribution type and a short description, then save settings. Saved types appear on the distribution editor and the public finder. The location picker searches distribution sites by name and street address. Editing a selection clears its saved ID until a matching site is chosen.
 
+## Distribution cards
+
+A matching event title and site name appear only once. Distinct site names remain visible. Type descriptions appear on hover, keyboard focus or tap of the information button. The general Mobile distribution type has its label and description tucked into that button. This display rule never changes the scheduled record or the type used for search filters.
+
+## Settings
+
+Choose Finder layouts, Distribution types, Agency options or Mapbox. Tabs share one form. Save all settings applies edits in every tab. The unified finder is expanded first. To copy other layouts, expand the partner agency or mobile distribution section.
+
 ## Finder layouts
 
-Go to Connect → Settings → Finder layouts and shortcodes. Copy any of the following into a WordPress Shortcode block or the Elementor Shortcode widget.
+Choose an independent default layout for each finder in Connect → Settings. Copy a fixed shortcode to use a specific arrangement on a page. All layouts fill the width of their parent container without an outer border. Each map has a list. The unified view includes a partner agency tab and a mobile distribution tab with the same layout.
 
-| View | Map with filters | Searchable list | Cards and map |
-|---|---|---|---|
-| Partner agencies | `[connect_agencies_map]` | `[connect_agencies_list]` | `[connect_agencies_split]` |
-| Distributions | `[connect_distributions_map]` | `[connect_distributions_list]` | `[connect_distributions_split]` |
-| Unified | `[connect_unified_map]` | `[connect_unified_list]` | `[connect_unified_split]` |
+| View | List only | Filters above map, results below | Filters and list left, map right | Filters on top, list left, map right |
+|---|---|---|---|---|
+| Partner agencies | `[connect_agencies_list]` | `[connect_agencies_stacked]` | `[connect_agencies_sidebar]` | `[connect_agencies_top]` |
+| Mobile distributions | `[connect_distributions_list]` | `[connect_distributions_stacked]` | `[connect_distributions_sidebar]` | `[connect_distributions_top]` |
+| Unified | `[connect_unified_list]` | `[connect_unified_stacked]` | `[connect_unified_sidebar]` | `[connect_unified_top]` |
 
-The nine layout-specific codes keep their layouts. Set independent defaults for `[connect_agencies]`, `[connect_distributions]` and `[connect]`. Unified embeds include both tabs. Maps require a public Mapbox token and WebGL. Otherwise visitors get the list with directions. Small screens offer map and list views in place of side-by-side panes.
-
-Filter by ZIP, organization, city, day, service or distribution type. Multiple selections within a filter match any of those choices. Published times remain visible on the details cards.
+The default codes are `[connect_agencies]`, `[connect_distributions]` and `[connect]`. Older codes and saved defaults using `map` resolve to the stacked layout. Older `split` selections resolve to the sidebar layout. Fixed shortcodes keep their layouts if a default changes. At phone widths the three map layouts stack filters, map and list. A missing Mapbox token falls back to the searchable list.
 
 ## Maps
 

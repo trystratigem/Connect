@@ -214,7 +214,7 @@ final class SCGC_Admin {
         }
         echo '</section><section class="scga-panel"><h2>Website shortcodes</h2><p class="scga-muted">Place these in an Elementor Shortcode widget or a WordPress page.</p>';
         if (current_user_can('manage_options')) {
-            self::button('See all nine finder layouts',self::url('scgc-settings'));
+            self::button('See finder layouts and shortcodes',self::url('scgc-settings'));
         }
         foreach (['[connect_agencies]' => 'Partner agency locator', '[connect_distributions]' => 'Mobile distribution calendar', '[connect]' => 'Both views'] as $shortcode => $label) {
             printf('<div class="scga-code"><span>%s</span><div><code>%s</code><button type="button" class="scga-button scga-copy" data-copy="%s">Copy</button></div></div>', esc_html($label), esc_html($shortcode), esc_attr($shortcode));

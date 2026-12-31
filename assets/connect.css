@@ -8,8 +8,17 @@
     --height:clamp(640px,78vh,850px);
     color:var(--navy);
     background:white;
-    border:1px solid var(--line);
-    border-radius:16px;
+    display:block;
+    width:100%;
+    max-width:none;
+    min-width:0;
+    box-sizing:border-box;
+    justify-self:stretch;
+    margin:0;
+    padding:0;
+    border:0;
+    border-radius:0;
+    box-shadow:none;
     overflow:hidden;
     font:normal 16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;
     text-align:left;
@@ -23,12 +32,9 @@
 .scgc-connect :focus-visible {outline:3px solid #d58400;outline-offset:2px}
 .scgc-connect .scgc-top {padding:17px 22px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-bottom:1px solid var(--line);background:white}
 .scgc-connect .scgc-top h2 {font:inherit;font-size:clamp(24px,2.8cqw,34px);line-height:1.12;font-weight:780;letter-spacing:-.04em;color:var(--navy);margin:0 auto 0 0}
-.scgc-connect :is(.scgc-switch,.scgc-modes) {display:flex;gap:3px;padding:4px;border-radius:12px;background:#edf3f4}
+.scgc-connect .scgc-switch {display:flex;gap:3px;padding:4px;border-radius:12px;background:#edf3f4}
 .scgc-connect .scgc-top button {flex:1 1 auto;padding:10px 13px;white-space:nowrap;background:transparent;color:var(--muted);border:0}
 .scgc-connect .scgc-switch [aria-pressed=true] {color:white;background:var(--green)}
-.scgc-connect .scgc-modes [aria-pressed=true] {color:var(--navy);background:white;box-shadow:0 1px 5px #132d4724}
-.scgc-connect .scgc-layout {display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-width:0;height:var(--height)}
-.scgc-connect .scgc-sidebar {min-width:0;display:flex;flex-direction:column;background:white;overflow-y:auto;border-right:1px solid var(--line)}
 .scgc-connect .scgc-toolbar {padding:24px 20px 12px}
 .scgc-connect .scgc-search-pair {display:grid;gap:13px}
 .scgc-connect .scgc-toolbar :is(label,legend) {display:block;color:var(--navy);font-size:14px;font-weight:670;line-height:1.4;padding:0;margin:0}
@@ -50,7 +56,6 @@
 .scgc-connect .scgc-date-filter {grid-column:1/-1}
 .scgc-connect .scgc-meta {padding:10px 20px 16px;display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:650;color:var(--muted);border-bottom:1px solid var(--line)}
 .scgc-connect .scgc-reset {background:none;padding:3px 0;border:0;text-decoration:underline;text-underline-offset:3px;color:var(--green)}
-.scgc-connect .scgc-list {flex:1 0 245px;min-width:0;overflow-y:auto;overscroll-behavior:contain}
 .scgc-connect .scgc-card {background:white;padding:22px;border-bottom:1px solid var(--line);font:normal 15px/1.45 system-ui,sans-serif;color:var(--navy);overflow-wrap:anywhere}
 .scgc-connect .scgc-card h3 {margin:0 0 9px;font:inherit;font-size:19px;letter-spacing:-.015em;font-weight:730;line-height:1.25;color:inherit}
 .scgc-connect .scgc-card h3:before {content:"";display:inline-block;vertical-align:2px;background:var(--pin,#596778);height:11px;width:11px;border-radius:50%;margin-right:8px}
@@ -58,7 +63,7 @@
 .scgc-connect .scgc-card p {font:inherit;color:inherit;margin:5px 0}
 .scgc-connect .scgc-card .scgc-hours {font-variant-numeric:tabular-nums}
 .scgc-connect .scgc-card :is(.scgc-type,.scgc-services,.scgc-date) {font-weight:650;color:var(--green)}
-.scgc-connect .scgc-card :is(.scgc-summary,.scgc-distance) {color:var(--muted);font-size:14px}
+.scgc-connect .scgc-card .scgc-distance {color:var(--muted);font-size:14px}
 .scgc-connect .scgc-card a {color:#085c8c;text-decoration:underline;text-underline-offset:3px}
 .scgc-connect .scgc-address {display:block;margin:8px 0;font-weight:600}
 .scgc-connect .scgc-card .scgc-directions {display:inline-block;border:1px solid var(--green);background:var(--green);color:#fff;border-radius:9px;font-size:14px;font-weight:650;text-decoration:none;padding:10px 14px;margin:10px 5px 0 0}
@@ -77,40 +82,159 @@
 .scgc-connect .scgc-popup .scgc-card {padding:18px 32px 18px 18px;border:0}
 .scgc-connect .mapboxgl-popup-close-button {border:0;border-radius:5px;background:white;color:var(--navy);font-size:24px;padding:3px 7px}
 .scgc-connect .mapboxgl-ctrl-group button,.scgc-connect .mapboxgl-ctrl button {padding:0;border:0;border-radius:0}
-.scgc-connect[data-mode=map] .scgc-panel:not(.scgc-list-only):not(:has(.scgc-scheduling)) .scgc-list {display:none}
-.scgc-connect[data-mode=list] .scgc-map-column {display:none}
-.scgc-connect[data-mode=list] .scgc-layout,.scgc-connect .scgc-list-only .scgc-layout,.scgc-connect .scgc-panel:has(.scgc-scheduling) .scgc-layout {display:block;height:auto}
-.scgc-connect[data-mode=list] .scgc-sidebar,.scgc-connect .scgc-list-only .scgc-sidebar {display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:auto 1fr;overflow:visible;align-items:start}
-.scgc-connect[data-mode=list] .scgc-list,.scgc-connect .scgc-list-only .scgc-list {grid-column:2;grid-row:1/3;display:grid;align-content:start;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));max-height:var(--height);border-left:1px solid var(--line)}
-.scgc-connect[data-mode=list] .scgc-card {border-right:1px solid var(--line)}
+/* The list is part of every layout, including when the map is unavailable. */
+.scgc-connect .scgc-panel {min-width:0;width:100%;max-width:none;margin:0;padding:0;border:0}
+.scgc-connect .scgc-layout {display:grid;min-width:0;grid-template-columns:var(--rail) minmax(0,1fr);height:var(--height)}
+.scgc-connect .scgc-sidebar {display:flex;flex-direction:column;min-height:0;min-width:0;background:white;border-right:1px solid var(--line)}
+.scgc-connect .scgc-results {display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0}
+.scgc-connect .scgc-meta {flex-shrink:0}
+.scgc-connect .scgc-list {min-height:0;flex:1 1 auto;min-width:0;overflow-y:auto;overscroll-behavior:contain}
+.scgc-connect .scgc-list:focus-visible {outline-offset:-3px}
+.scgc-connect .scgc-card:last-of-type {border-bottom:0}
+.scgc-connect .scgc-card[hidden] {display:none!important}
+.scgc-connect .scgc-list .scgc-card {min-width:0;margin:0}
+.scgc-connect .scgc-top,.scgc-connect .scgc-toolbar,.scgc-connect .scgc-meta {width:100%;max-width:none;margin:0}
+.scgc-connect .scgc-panel.scgc-list-only .scgc-map-column {display:none}
+.scgc-connect .scgc-card .scgc-show-map {touch-action:manipulation}
+.scgc-connect .scgc-show-map[hidden] {display:none!important}
 .scgc-connect .scgc-list-only :is(.scgc-map-column,.scgc-show-map) {display:none}
-.scgc-connect .scgc-panel:has(.scgc-scheduling) :is(.scgc-toolbar,.scgc-meta,.scgc-map-column) {display:none}
-.scgc-connect .scgc-panel:has(.scgc-scheduling) .scgc-list {display:block;border:0;max-height:none;flex:auto;grid-column:1/-1}
-.scgc-connect button.scgc-refine {display:none}
-@container food-finder (max-width: 810px) {
+.scgc-connect[data-format=sidebar] .scgc-sidebar .scgc-toolbar {flex:none}
+.scgc-connect[data-format=sidebar] .scgc-sidebar {overflow-y:auto}
+.scgc-connect[data-format=sidebar] .scgc-sidebar .scgc-results {flex:1 0 auto}
+.scgc-connect[data-format=sidebar] .scgc-list {overflow:visible;flex:auto}
+.scgc-connect[data-format=sidebar] .scgc-meta {position:sticky;top:0;z-index:1;background:#f1f7f5}
+.scgc-connect[data-format=sidebar] .scgc-toolbar .scgc-actions .scgc-refine {display:block}
+.scgc-connect[data-format=sidebar] .scgc-toolbar .scgc-search-pair {grid-template-columns:minmax(88px,.65fr) minmax(0,1.5fr);gap:10px}
+.scgc-connect[data-format=sidebar] .scgc-options {padding:12px 10px;margin-top:10px;gap:9px}
+.scgc-connect[data-format=sidebar] .scgc-options :is(.scgc-days,.scgc-choices) label {min-height:28px}
+.scgc-connect[data-format=sidebar] .scgc-toolbar {padding:16px}
+.scgc-connect[data-format=top] .scgc-layout {height:clamp(485px,62vh,755px);border-top:1px solid var(--line)}
+.scgc-connect[data-format=stacked] .scgc-panel>.scgc-map-column {height:clamp(310px,49vh,540px);border-block:1px solid var(--line)}
+.scgc-connect :is(.scgc-list-only,.scgc-panel:has(.scgc-scheduling)) .scgc-layout,
+.scgc-connect:is([data-format=stacked],[data-format=list]) .scgc-layout {height:auto;display:block}
+.scgc-connect .scgc-panel:is(.scgc-list-only,:has(.scgc-scheduling)) .scgc-sidebar,
+.scgc-connect:is([data-format=stacked],[data-format=list]) .scgc-sidebar {display:block;border-right:0}
+.scgc-connect .scgc-list-only .scgc-sidebar .scgc-toolbar {max-height:none}
+.scgc-connect .scgc-panel:has(.scgc-scheduling) :is(.scgc-meta,.scgc-toolbar,.scgc-map-column) {display:none}
+.scgc-connect .scgc-panel:has(.scgc-scheduling) .scgc-list {display:block;overflow:visible;flex:auto}
+.scgc-connect .scgc-panel:is(.scgc-list-only) .scgc-list,
+.scgc-connect:is([data-format=stacked],[data-format=list]) .scgc-list {
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));
+    align-content:start;
+    gap:1px;
+    background:var(--line);
+    overflow:visible;
+    flex:auto;
+}
+.scgc-connect .scgc-list :is(.scgc-no-results,.scgc-scheduling) {grid-column:1/-1;background:white}
+.scgc-connect :is(.scgc-list-only,.scgc-panel:has(.scgc-scheduling)) .scgc-map-column {display:none}
+.scgc-connect .scgc-panel>.scgc-toolbar {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:end;
+    padding:18px 22px;
+    gap:14px;
+}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-search-pair {grid-template-columns:minmax(122px,1fr) minmax(180px,2.7fr);gap:14px}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-actions {margin:0;gap:8px}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-actions button {min-height:46px;white-space:nowrap;min-width:109px;padding-inline:13px}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-options {
+    grid-column:1/-1;
+    margin:0;
+    grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));
+    gap:20px;
+    padding:15px 18px;
+}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-days,.scgc-connect .scgc-panel>.scgc-toolbar .scgc-choices {display:flex;flex-wrap:wrap;gap:2px 17px}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-date-filter {grid-column:auto;align-self:start;max-width:220px}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-options legend {margin-bottom:5px}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-multi {margin-top:6px}
+.scgc-connect .scgc-panel>.scgc-toolbar .scgc-refine {display:inline-block}
+.scgc-connect .scgc-sidebar .scgc-meta {padding:11px 19px;border-block:1px solid var(--line);min-height:42px}
+.scgc-connect .scgc-map-column {overflow:hidden;min-height:0}
+.scgc-connect .scgc-popup .scgc-card {height:auto}
+.scgc-connect .scgc-top .scgc-switch {margin-inline-start:auto}
+.scgc-connect .scgc-switch [aria-pressed=false]:hover {background:#e0ebe9}
+.scgc-connect .scgc-actions button:focus-visible {outline-offset:1px}
+@container food-finder (max-width:810px) {
     .scgc-connect .scgc-top {gap:10px;padding:14px}
-    .scgc-connect .scgc-top h2 {font-size:clamp(19px,5cqw,25px)}
-    .scgc-connect .scgc-switch {order:3;flex-basis:100%}
-    .scgc-connect .scgc-top button {padding:10px;font-size:14px}
-    .scgc-connect .scgc-modes [data-mode=split] {display:none}
+    .scgc-connect .scgc-top h2 {font-size:clamp(21px,5cqw,26px)}
+    .scgc-connect .scgc-top .scgc-switch {flex-basis:100%;min-width:0}
+    .scgc-connect .scgc-top button {padding:11px 6px;font-size:14px;min-width:0;white-space:normal}
     .scgc-connect .scgc-panel .scgc-layout {display:flex;flex-direction:column;height:auto}
     .scgc-connect .scgc-panel .scgc-layout .scgc-sidebar {display:contents}
-    .scgc-connect .scgc-panel .scgc-layout .scgc-list {display:block;flex:auto;max-height:62vh;border:0}
-    .scgc-connect[data-mode=map] .scgc-panel:not(.scgc-list-only):not(:has(.scgc-scheduling)) .scgc-list {display:none}
-    .scgc-connect[data-mode=list] .scgc-map-column {display:none}
-    .scgc-connect .scgc-toolbar {padding:14px 15px 9px}
-    .scgc-connect .scgc-search-pair {grid-template-columns:minmax(93px,.75fr) minmax(0,1.7fr);gap:10px}
-    .scgc-connect button.scgc-refine {display:block}
-    .scgc-connect .scgc-meta {padding:7px 15px 12px}
-    .scgc-connect .scgc-options {grid-template-columns:minmax(100px,1fr) minmax(126px,1.2fr);padding:12px;gap:8px}
-    .scgc-connect .scgc-map-column {height:clamp(350px,55vh,540px)}
+    .scgc-connect[data-format=sidebar] .scgc-panel .scgc-layout .scgc-results {flex:auto}
+    .scgc-connect .scgc-panel .scgc-layout .scgc-meta {position:static}
+    .scgc-connect .scgc-layout .scgc-toolbar {order:0}
+    .scgc-connect .scgc-panel .scgc-layout .scgc-map-column {order:1}
+    .scgc-connect .scgc-panel .scgc-layout .scgc-results {order:2;flex:auto}
+    .scgc-connect .scgc-panel .scgc-layout .scgc-list {display:block;overflow:visible;flex:auto;max-height:none}
+    .scgc-connect .scgc-panel :is(.scgc-toolbar,.scgc-sidebar .scgc-toolbar) {display:block;max-height:none;overflow:visible;padding:15px;scrollbar-gutter:auto}
+    .scgc-connect .scgc-panel>.scgc-toolbar .scgc-actions {margin-top:12px}
+    .scgc-connect .scgc-panel .scgc-toolbar .scgc-search-pair {grid-template-columns:minmax(95px,.8fr) minmax(0,1.6fr);gap:10px}
+    .scgc-connect .scgc-panel .scgc-toolbar .scgc-options {grid-template-columns:1fr 1.2fr;gap:10px;padding:13px;margin-top:14px}
+    .scgc-connect .scgc-panel .scgc-options :is(.scgc-days,.scgc-choices) label {min-height:39px}
+    .scgc-connect .scgc-panel .scgc-options .scgc-date-filter {grid-column:1/-1;max-width:100%}
+    .scgc-connect .scgc-panel .scgc-toolbar .scgc-refine {display:inline-block}
+    .scgc-connect .scgc-panel .scgc-map-column {height:clamp(255px,41vh,390px)}
     .scgc-connect .scgc-map button.scgc-dot {width:24px;height:24px}
-    .scgc-connect .scgc-options :is(.scgc-days,.scgc-choices) label {min-height:36px}
+    .scgc-connect .scgc-panel:has(.scgc-scheduling) .scgc-toolbar {display:none}
 }
-@container food-finder (max-width:410px) {
-    .scgc-connect .scgc-top .scgc-switch button {padding:10px 3px;font-size:12px;white-space:normal}
-    .scgc-connect .scgc-top .scgc-modes button {padding:8px;font-size:13px}
-    .scgc-connect .scgc-options {display:block}
+@container food-finder (max-width:440px) {
+    .scgc-connect .scgc-top .scgc-switch button {padding:11px 3px;font-size:13px}
+    .scgc-connect .scgc-panel .scgc-toolbar .scgc-options {display:block}
     .scgc-connect .scgc-options fieldset+fieldset {margin-top:12px}
-    .scgc-connect .scgc-days {display:grid;grid-template-columns:1fr 1fr}
+    .scgc-connect .scgc-panel .scgc-toolbar :is(.scgc-days,.scgc-choices) {display:grid;grid-template-columns:1fr 1fr;gap:0 9px}
+}
+
+
+/* Distribution type help stays above the map canvas, even inside a scrollable popup. */
+.scgc-connect .scgc-card button.scgc-info {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:28px;
+    min-width:28px;
+    height:28px;
+    min-height:28px;
+    padding:0;
+    vertical-align:middle;
+    background:transparent;
+    color:var(--green);
+    border:0;
+    border-radius:50%;
+    line-height:1;
+    cursor:help;
+}
+.scgc-connect .scgc-card .scgc-info span {
+    display:inline-grid;
+    place-items:center;
+    width:18px;
+    height:18px;
+    font:700 14px/1 Georgia,serif;
+    border:1.5px solid currentColor;
+    border-radius:50%;
+}
+.scgc-connect .scgc-card button.scgc-info:is(:hover,[aria-expanded=true]) {color:#fff;background:var(--green)}
+.scgc-connect .scgc-card .scgc-date:has(+button.scgc-info) {display:inline}
+.scgc-type-tooltip {
+    position:fixed;
+    z-index:2147483640;
+    width:max-content;
+    max-width:min(295px,calc(100vw - 24px));
+    max-height:min(40vh,270px);
+    overflow:auto;
+    overflow-wrap:anywhere;
+    white-space:pre-line;
+    padding:12px 15px;
+    border-radius:10px;
+    color:#fff;
+    background:#102f4a;
+    box-shadow:0 4px 20px #12374736;
+    font:normal 15px/1.45 system-ui,sans-serif;
+    text-align:left;
+}
+@media (pointer:coarse) {
+    .scgc-connect .scgc-card button.scgc-info {height:36px;width:36px;cursor:pointer}
 }

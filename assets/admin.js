@@ -268,3 +268,48 @@ editForm?.addEventListener('submit',event => {
     if (event.submitter?.value === 'draft' && editForm.querySelector('[name="record_status"]').value === 'publish' &&
         !window.confirm('Remove this record from the public finder and save it as a draft?')) event.preventDefault();
 });
+
+// Inactive panels stay in the same WordPress form, so edits survive tab changes.
+document.querySelectorAll('.scga-settings').forEach(form => {
+    const tabs = form.querySelector('.scga-pref-tabs');
+    if (!tabs) return;
+    const buttons = Array.from(tabs.querySelectorAll('[role="tab"]'));
+    const panels = Array.from(form.querySelectorAll('[role="tabpanel"]'));
+    function show(button) {
+        buttons.forEach(item => {
+            item.tabIndex = item === button ? 0 : -1;
+            item.setAttribute('aria-selected',String(item === button));
+        });
+        const id = button.getAttribute('aria-controls');
+        panels.forEach(panel => { panel.hidden = panel.id !== id; });
+        const referrer = form.elements.namedItem('_wp_http_referer');
+        if (referrer) referrer.value = referrer.value.split('#')[0] + '#' + id;
+    }
+    function restore() {
+        const tab = buttons.find(button => '#' + button.getAttribute('aria-controls') === location.hash);
+        show(tab || buttons[0]);
+    }
+    function select(button) {
+        show(button);
+        const anchor = '#' + button.getAttribute('aria-controls');
+        history.replaceState(history.state,'',anchor);
+    }
+    tabs.hidden = false;
+    restore();
+    window.addEventListener('hashchange',restore);
+    buttons.forEach((button,index) => {
+        button.addEventListener('click',() => select(button));
+        button.addEventListener('keydown',event => {
+            const position = {
+                ArrowRight: (index+1)%buttons.length,
+                ArrowLeft: (index+buttons.length-1)%buttons.length,
+                Home: 0,
+                End: buttons.length-1
+            }[event.key];
+            if (!Number.isInteger(position)) return;
+            event.preventDefault();
+            select(buttons[position]);
+            buttons[position].focus();
+        });
+    });
+});
