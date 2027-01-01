@@ -68,8 +68,8 @@ final class SCGC_Market {
         return $out;
     }
 
-    public static function filters() {
-        foreach (self::groups() as $key=>$group) {
+    public static function filters($groups=null) {
+        foreach (($groups ?? self::groups()) as $key=>$group) {
             echo '<label>' . esc_html($group['name']) . '<select data-group="' . esc_attr($key) . '"><option value="">All</option>';
             foreach ($group['terms'] as $term) echo '<option value="' . esc_attr($term) . '">' . esc_html($term) . '</option>';
             echo '</select></label>';
@@ -456,26 +456,37 @@ final class SCGC_Market {
         return $visits;
     }
 
-    public static function cards($format) {
-        $today = current_datetime();
-        $visits = self::visits(get_option(self::OPTION,[]),$today);
-        $monday = $today->modify('monday this week')->setTime(0,0);
-        foreach ($visits as $row) {
-            $week = (int)$monday->diff(new DateTimeImmutable($row['date'],wp_timezone()))->days;
-            $week = intdiv($week,7);
-            $cancel = $row['status'] === 'Cancelled';
-            printf('<article class="scgc-card" data-week="%6$d" data-date="%1$s" data-until="%1$s" data-type="Market Fresh" data-address="%2$s" data-groups="%3$s" data-cancelled="%4$d"><h3>%5$s</h3>',esc_attr($row['date']),esc_attr($row['address']),esc_attr(json_encode($row['groups'] ?? [])),(int)$cancel,esc_html($row['name']),$week);
-            if ($cancel) echo '<strong class="scgc-cancel">Cancelled</strong>';
-            if ($row['status']==='Rescheduled') echo '<strong>Rescheduled from ' . esc_html($row['original']) . '</strong>';
-            $end = new DateTimeImmutable($row['date'].' '.$row['end'],wp_timezone());
-            echo '<p class="scgc-date">' . esc_html(wp_date('D, M j, Y · g:i A',$row['stamp']) . ' – ' . wp_date('g:i A',$end->getTimestamp())) . '</p>';
-            $url = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode($row['address']);
-            if (!$cancel) echo '<a class="scgc-address" target="_blank" rel="noopener" href="' . esc_url($url) . '">' . esc_html($row['address']) . '</a>';
-            else echo '<p>' . esc_html($row['address']) . '</p>';
-            if (!$cancel && $format !== 'list') echo '<div class="scgc-card-footer"><button type="button" class="scgc-show-map" hidden>Show on map</button></div>';
-            echo '</article>';
+    public static function calendar($period='week') {
+        $schedule = get_option(self::OPTION,[]);
+        $stops = [];
+        foreach ($schedule as $row) {
+            // Publish only the fields needed to expand the weekly schedule.
+            $stop = array_intersect_key($row,array_flip(['name','address','start','end','changes','groups']));
+            $stop['day'] = self::order($row)[0];
+            $stops[] = $stop;
         }
-        return count($visits);
+        if (!$stops) {
+            echo '<p class="scgc-scheduling">We’re scheduling upcoming Market Fresh stops. Please check back soon.</p>';
+            return;
+        }
+        printf('<div class="scgc-calendar" data-period-start="%3$s" data-today="%1$s" data-stops="%2$s">',esc_attr(current_datetime()->format('Y-m-d')),esc_attr(json_encode($stops)),esc_attr($period));
+        echo '<div class="scgc-period"><div class="scgc-period-nav"><button type="button" data-step="-1" aria-label="Previous week">←</button><h3 aria-live="polite"></h3><button type="button" data-step="1" aria-label="Next week">→</button></div>';
+        echo '<div class="scgc-period-tools"><button type="button" data-current>Today</button><div role="group" aria-label="Calendar view"><button type="button" data-period="week" aria-pressed="true">Week</button><button type="button" data-period="month" aria-pressed="false">Month</button></div></div></div>';
+        $filters = array_filter(self::groups(),static fn($group)=>!empty($group['terms']));
+        if ($filters) {
+            echo '<div class="scgc-market-terms">';
+            self::filters($filters);
+            echo '<button type="button" class="scgc-reset" hidden>Reset filters</button></div>';
+        }
+        echo '<div class="scgc-month-grid" hidden></div><div class="scgc-agenda" aria-live="polite" aria-atomic="false"></div>';
+        echo '<noscript><p>Enable JavaScript to navigate the calendar.</p>';
+        $today = current_datetime();
+        $nextWeek = $today->modify('monday next week')->format('Y-m-d');
+        foreach (self::visits($schedule,$today->modify('monday this week')) as $visit) {
+            if ($visit['date'] >= $nextWeek) break;
+            echo '<p>' . esc_html($visit['date'].' · '.$visit['start'].' – '.$visit['end'].' · '.$visit['name'].' · '.$visit['address'].' '.$visit['status']) . '</p>';
+        }
+        echo '</noscript></div>';
     }
 }
 add_action('init',[SCGC_Market::class,'register'],12);

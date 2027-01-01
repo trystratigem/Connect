@@ -1,4 +1,4 @@
-# Connect 0.8.1
+# Connect 0.8.2
 
 Connect publishes a **Find Food** page with `[connect_unified_top]` on activation or the first administrator visit after updating. It reuses existing pages containing that shortcode and respects later edits or deletion.
 
@@ -57,3 +57,5 @@ Use Connect → Market Fresh on the Move to add weekly stops or import a stops C
 ### Custom filters
 
 In Settings → Taxonomies, enter a label and comma-separated terms, then save. Assign terms to agencies, distributions, or market stops in their editors. Distributions inherit the location's terms unless overridden. Visitors can combine filters across taxonomies.
+
+The Market Fresh tab and [connect_market] show the current week by default. Month view opens the selected day’s agenda. Both use the WordPress time zone and display only custom taxonomy filters with configured terms.

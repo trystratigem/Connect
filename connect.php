@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.8.1
+ * Version: 0.8.2
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.8.1';
+    const VERSION = '0.8.2';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -34,7 +34,10 @@ final class SCG_Connect {
         add_action('admin_init', [self::class, 'settings']);
         // Explicit layout tags are stable even if a workspace default changes.
         add_shortcode('connect', [self::class, 'shortcode']);
-        add_shortcode('connect_market', static fn($atts)=>self::shortcode(['view'=>'market','format'=>$atts['format'] ?? 'top']));
+        add_shortcode('connect_market', static fn()=>self::shortcode(['view'=>'market']));
+        foreach (['week','month'] as $period) {
+            add_shortcode('connect_market_' . $period, static fn()=>self::shortcode(['view'=>'market','period'=>$period]));
+        }
         foreach (self::VIEWS as $view=>$label) {
             if ($view !== 'both') add_shortcode('connect_' . $view, static fn()=>self::shortcode(['view'=>$view]));
             foreach (array_keys(self::FORMATS + self::LEGACY_FORMATS) as $format) {
@@ -268,6 +271,13 @@ final class SCG_Connect {
             }
             echo '</div></details>';
         }
+        echo '<details class="scga-finder-group"><summary>Market Fresh on the Move</summary>';
+        echo '<p>Choose the opening view. Visitors can switch between week and month. The calendar is map-free.</p>';
+        foreach (['week'=>'Weekly schedule','month'=>'Monthly calendar'] as $period=>$label) {
+            $code = '[connect_market_' . $period . ']';
+            printf('<div class="scga-code"><span>%s</span><div><code>%s</code><button type="button" class="scga-button scga-copy" data-copy="%s" aria-label="Copy %s">Copy</button></div></div>',esc_html($label),esc_html($code),esc_attr($code),esc_attr($label));
+        }
+        echo '</details>';
         echo '</section>';
     }
 
@@ -598,7 +608,7 @@ final class SCG_Connect {
 
     private static function filters($view) {
         $agencies = $view === 'agencies';
-        $choices = $agencies ? self::choices('services') : ($view === 'market' ? ['Market Fresh'] : array_column(self::distribution_types(),'name'));
+        $choices = $agencies ? self::choices('services') : array_column(self::distribution_types(),'name');
         echo '<div class="scgc-toolbar">';
         echo '<div class="scgc-search-pair"><label>ZIP code<input type="search" class="scgc-zip" inputmode="numeric" maxlength="5" placeholder="Enter ZIP"></label>';
         printf('<label>%s<input type="search" class="scgc-search" placeholder="Name or city"></label></div>', $agencies ? 'Agency name or city' : 'Site name or city');
@@ -608,23 +618,13 @@ final class SCG_Connect {
             printf('<label><input type="checkbox" data-day="%d">%s</label>', ($index+1)%7, $name);
         }
         echo '</div></fieldset>';
-        if ($view !== 'market') {
-            echo '<fieldset><legend>' . ($agencies ? 'Services' : 'Distribution types') . '</legend><div class="scgc-choices">';
+        echo '<fieldset><legend>' . ($agencies ? 'Services' : 'Distribution types') . '</legend><div class="scgc-choices">';
         foreach ($choices as $index=>$choice) {
             printf('<label><input type="checkbox" data-choice="%d" value="%s"><i aria-hidden="true"></i>%s</label>', $index,esc_attr($choice),esc_html($choice));
         }
         echo '</div></fieldset>';
-        }
         SCGC_Market::filters();
-        if ($view === 'market') {
-            echo '<label>Schedule<select class="scgc-week-filter"><option value="">All upcoming stops</option>';
-            $monday = current_datetime()->modify('monday this week');
-            for ($i=0; $i<4; $i++) {
-                $start = $monday->modify("+$i weeks");
-                printf('<option value="%d">%s</option>',$i,esc_html(($i === 0 ? 'This week · ' : '') . $start->format('M j') . ' – ' . $start->modify('+6 days')->format('M j')));
-            }
-            echo '</select></label>';
-        } elseif (!$agencies) echo '<label class="scgc-date-filter">Starting on<input type="date" class="scgc-from"></label>';
+        if (!$agencies) echo '<label class="scgc-date-filter">Starting on<input type="date" class="scgc-from"></label>';
         echo '</div></div>';
     }
 
@@ -633,8 +633,13 @@ final class SCG_Connect {
         echo '<p class="scgc-map-status" role="status"></p></div>';
     }
 
-    private static function panel($view, $format) {
+    private static function panel($view, $format, $period='week') {
         printf('<section class="scgc-panel" data-view="%s">',esc_attr($view));
+        if ($view === 'market') {
+            SCGC_Market::calendar($period);
+            echo '</section>';
+            return;
+        }
         if ($format !== 'sidebar') self::filters($view);
         if ($format === 'stacked') self::map_column();
 
@@ -643,9 +648,7 @@ final class SCG_Connect {
         echo '<div class="scgc-results">';
         echo '<div class="scgc-meta"><span class="scgc-result-count" role="status"></span><button type="button" class="scgc-reset" hidden>Reset</button></div><div class="scgc-list" tabindex="0" role="region" aria-label="Matching locations">';
         $count = 0;
-        if ($view === 'market') {
-            $count = SCGC_Market::cards($format);
-        } elseif ($view === 'agencies') {
+        if ($view === 'agencies') {
             $locations = get_posts(['post_type' => self::LOCATION, 'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC', 'meta_key' => '_scgc_agency', 'meta_value' => '1']);
             foreach ($locations as $location) if (self::active($location->ID)) {
                 self::card($location, null, $format !== 'list'); $count++;
@@ -662,8 +665,7 @@ final class SCG_Connect {
                 self::card(get_post($location), $event, $format !== 'list'); $count++;
             }
         }
-        if (!$count && $view === 'market') echo '<p class="scgc-scheduling">We’re scheduling upcoming Market Fresh stops. Please check back soon.</p>';
-        elseif (!$count) echo '<p class="scgc-scheduling">' . ($view === 'agencies' ? 'No partner agencies are currently listed.' : 'We’re working on scheduling upcoming distributions. Please check back soon.') . '</p>';
+        if (!$count) echo '<p class="scgc-scheduling">' . ($view === 'agencies' ? 'No partner agencies are currently listed.' : 'We’re working on scheduling upcoming distributions. Please check back soon.') . '</p>';
         echo '<p class="scgc-no-results" hidden>No matches. Try another ZIP or clear the filters.</p></div></div>';
         echo '</div>';
         if ($format === 'sidebar' || $format === 'top') self::map_column();
@@ -671,13 +673,14 @@ final class SCG_Connect {
     }
 
     public static function shortcode($atts = []) {
-        $atts = shortcode_atts(['view' => 'both','format'=>''], $atts, 'connect');
+        $atts = shortcode_atts(['view' => 'both','format'=>'','period'=>'week'], $atts, 'connect');
         $view = in_array($atts['view'], ['agencies', 'distributions','market'], true) ? $atts['view'] : 'both';
         $default = self::layout(get_option(self::OPTION, [])['formats'][$view] ?? '');
         $format = self::layout($atts['format'], $default);
-        self::assets($format !== 'list');
+        self::assets($view !== 'market' && $format !== 'list');
         ob_start();
-        printf('<div class="scgc-connect" data-format="%s"><div class="scgc-top"><h2>Find food near you</h2>',esc_attr($format));
+        $title = $view === 'market' ? 'Market Fresh on the Move' : 'Find food near you';
+        printf('<div class="scgc-connect" data-format="%s"><div class="scgc-top"><h2>%s</h2>',esc_attr($format),esc_html($title));
         if ($view === 'both') {
             echo '<div class="scgc-switch" aria-label="Food assistance"><button type="button" data-view="agencies" aria-pressed="true">Partner agencies</button><button type="button" data-view="distributions" aria-pressed="false">Mobile distributions</button><button type="button" data-view="market" aria-pressed="false">Market Fresh on the Move</button></div>';
         }
@@ -686,7 +689,7 @@ final class SCG_Connect {
             self::panel('agencies',$format);
             self::panel('distributions',$format);
             self::panel('market',$format);
-        } else self::panel($view,$format);
+        } else self::panel($view,$format,$atts['period'] === 'month' ? 'month' : 'week');
         echo '</div>';
         return ob_get_clean();
     }

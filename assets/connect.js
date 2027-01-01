@@ -236,6 +236,156 @@
         return {render, focus, nearby};
     }
 
+    function initCalendar(panel) {
+        const calendar = panel.querySelector('.scgc-calendar');
+        if (!calendar) return () => {};
+        const agenda = calendar.querySelector('.scgc-agenda');
+        const grid = calendar.querySelector('.scgc-month-grid');
+        const heading = calendar.querySelector('h3');
+        const filters = [...calendar.querySelectorAll('select[data-group]')];
+        const reset = calendar.querySelector('.scgc-reset');
+        const stops = JSON.parse(calendar.dataset.stops);
+        // Civil dates use UTC arithmetic so a visitor's time zone cannot shift a stop.
+        const date = key => new Date(key + 'T00:00:00Z');
+        const iso = day => day.toISOString().slice(0,10);
+        const add = (day,n) => new Date(day.getTime()+n*86400000);
+        const weekday = day => (day.getUTCDay()+6)%7;
+        const label = (day,options) => day.toLocaleDateString('en-US',{timeZone:'UTC',...options});
+        const full = day => label(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+        const clock = time => {
+            const [hour,minutes] = time.split(':');
+            return (Number(hour)%12 || 12) + ':' + minutes + (hour<12 ? ' AM' : ' PM');
+        };
+        const today = date(calendar.dataset.today);
+        let selected = today;
+        let view = calendar.dataset.periodStart === 'month' ? 'month' : 'week';
+        const make = (tag,cls,text) => {
+            const node = document.createElement(tag);
+            node.className = cls;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        };
+
+        function occurrences(start,limit) {
+            const days = new Map();
+            for (const stop of stops) {
+                if (filters.some(input=>input.value && !stop.groups?.[input.dataset.group]?.includes(input.value))) continue;
+                const dates = new Set(Object.keys(stop.changes || {}));
+                const offset = (stop.day - weekday(start) + 7)%7;
+                for (let d=add(start,offset); d<limit; d=add(d,7)) dates.add(iso(d));
+                for (const original of dates) {
+                    const change = stop.changes?.[original] || {};
+                    const actual = change.date || original;
+                    if (actual < iso(start) || actual >= iso(limit)) continue;
+                    if (!days.has(actual)) days.set(actual,[]);
+                    days.get(actual).push({...stop,...change,original});
+                }
+            }
+            for (const visits of days.values()) visits.sort((a,b)=>a.start.localeCompare(b.start));
+            return days;
+        }
+
+        function dayCard(key,visits) {
+            const block = make('div','scgc-market-day');
+            const day = date(key);
+            if (key === iso(today)) block.classList.add('scgc-today');
+            block.append(make('h4','',label(day,{weekday:'long',month:'short',day:'numeric'})));
+            for (const stop of visits) {
+                const card = make('article','scgc-visit');
+                if (stop.status) {
+                    const cancelled = stop.status === 'Cancelled';
+                    const message = cancelled ? 'Cancelled' : 'Rescheduled from ' + label(date(stop.original),{month:'short',day:'numeric'});
+                    card.append(make('strong',cancelled?'scgc-cancel':'scgc-moved',message));
+                }
+                card.append(make('time','',clock(stop.start)+' – '+clock(stop.end)),make('h5','',stop.name),make('p','',stop.address));
+                block.append(card);
+            }
+            return block;
+        }
+
+        function monthGrid(first,limit,days) {
+            grid.replaceChildren();
+            for (const day of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']) grid.append(make('span','scgc-weekday',day));
+            for (let i=0;i<weekday(first);i++) grid.append(make('span',''));
+            for (let d=first;d<limit;d=add(d,1)) {
+                const key = iso(d);
+                const visits = days.get(key) || [];
+                const cell = make('button','scgc-day-cell',String(d.getUTCDate()));
+                cell.type = 'button';
+                cell.setAttribute('aria-pressed',String(key===iso(selected)));
+                if (key===iso(today)) cell.setAttribute('aria-current','date');
+                const active = visits.filter(visit=>visit.status!=='Cancelled').length;
+                const cancelled = visits.length-active;
+                const counts = [];
+                if (active) counts.push(active + (active===1?' stop':' stops'));
+                if (cancelled) counts.push(cancelled+' cancelled');
+                if (visits.length) {
+                    const count = make('span','scgc-day-total',String(visits.length));
+                    count.append(make('span','scgc-day-unit',visits.length===1?' visit':' visits'));
+                    cell.append(count);
+                    if (!active) cell.classList.add('scgc-day-off');
+                }
+                cell.setAttribute('aria-label',full(d)+', '+(counts.join(', ') || 'No stops'));
+                cell.addEventListener('click',()=>{
+                    selected = d;
+                    grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+                    cell.setAttribute('aria-pressed','true');
+                    showDay(days);
+                });
+                grid.append(cell);
+            }
+        }
+        function showDay(days) {
+            const key = iso(selected);
+            agenda.replaceChildren(dayCard(key,days.get(key) || []));
+            if (!days.has(key)) agenda.append(make('p','scgc-muted','No stops for this date.'));
+        }
+        function render(pickFirst=false) {
+            const weekly = view === 'week';
+            const first = weekly ? add(selected,-weekday(selected)) : new Date(Date.UTC(selected.getUTCFullYear(),selected.getUTCMonth(),1));
+            const limit = weekly ? add(first,7) : new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,1));
+            const days = occurrences(first,limit);
+            const keys = [...days.keys()].sort();
+            const short = new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'});
+            const last = add(limit,-1);
+            heading.textContent = weekly
+                ? (short.formatRange ? short.formatRange(first,last) : short.format(first)+' – '+short.format(last))
+                : label(first,{month:'long',year:'numeric'});
+            calendar.querySelectorAll('[data-step]').forEach(button => button.setAttribute('aria-label',(button.dataset.step==='1'?'Next ':'Previous ')+view));
+            calendar.querySelectorAll('[data-period]').forEach(button => button.setAttribute('aria-pressed',String(view===button.dataset.period)));
+            if (reset) reset.hidden = filters.every(input=>!input.value);
+            grid.hidden = weekly;
+            agenda.replaceChildren();
+            if (weekly) {
+                for (const key of keys) agenda.append(dayCard(key,days.get(key)));
+                if (!keys.length) agenda.append(make('p','scgc-muted','No stops for this week.'));
+            } else {
+                if (pickFirst && keys.length && !days.has(iso(selected))) {
+                    selected = date(keys.find(key=>key>=iso(selected)) || keys[0]);
+                }
+                monthGrid(first,limit,days);
+                showDay(days);
+            }
+        }
+        calendar.querySelectorAll('[data-period]').forEach(button => button.addEventListener('click',()=>{
+            view = button.dataset.period;
+            render(true);
+        }));
+        calendar.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click',()=>{
+            const step = Number(button.dataset.step);
+            selected = view==='week' ? add(selected,step*7) : new Date(Date.UTC(selected.getUTCFullYear(),selected.getUTCMonth()+step,1));
+            render(true);
+        }));
+        calendar.querySelector('[data-current]').addEventListener('click',()=>{selected=today;render();});
+        filters.forEach(input=>input.addEventListener('change',()=>render(true)));
+        reset?.addEventListener('click',()=>{filters.forEach(input=>input.value='');render(true);});
+        let initialized = false;
+        return () => {
+            if (!initialized) render(true);
+            initialized = true;
+        };
+    }
+
     const initPanel = (panel) => {
         const cards = Array.from(panel.querySelectorAll('.scgc-card'));
         const search = panel.querySelector('.scgc-search');
@@ -251,7 +401,6 @@
         const near = panel.querySelector('.scgc-near');
         const dayButtons = [...panel.querySelectorAll('[data-day]')];
         const choices = [...panel.querySelectorAll('[data-choice]')];
-        const week = panel.dataset.view === 'market' ? panel.querySelector('.scgc-week-filter') : null;
         const groups = Array.from(panel.querySelectorAll('select[data-group]'));
         const refine = panel.querySelector('.scgc-refine');
         const options = panel.querySelector('.scgc-options');
@@ -327,9 +476,7 @@
         cards.forEach(card => {
             card.days = parseDays(card.querySelector('.scgc-hours')?.innerText || '');
             const services = card.querySelector('.scgc-services');
-            if (panel.dataset.view === 'market') {
-                card.choices = [0];
-            } else if (card.dataset.date) {
+            if (card.dataset.date) {
                 const type = names.get(normalize(card.dataset.type).trim());
                 card.choices = type === undefined ? [] : [type];
             } else {
@@ -354,15 +501,15 @@
                 const inZip = !postal || (card.dataset.address.match(/\b\d{5}\b/g) || []).some(value => value.startsWith(postal));
                 const inGroup = groups.every(select => !select.value ||
                     card.groups[select.dataset.group]?.includes(select.value));
-                card.hidden = (week?.value && week.value !== card.dataset.week) || !inGroup || !onDay || !afterDate || !inZip || (selected.length > 0 && match === undefined) ||
+                card.hidden = !inGroup || !onDay || !afterDate || !inZip || (selected.length > 0 && match === undefined) ||
                     !terms.every(term => card.searchText.includes(term));
                 card.dataset.color = match === undefined ? (config.color || '#586779') : palette[match%palette.length];
                 card.style.setProperty('--pin',card.dataset.color);
             });
             const count = visible().length;
             noResults.hidden = count > 0 || !cards.length;
-            resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : panel.dataset.view === 'market' ? ' stops' : ' distributions');
-            reset.hidden = !week?.value && !groups.some(select => select.value) && !selected.length && !postal && !search.value && !from?.value && !days.length && near.getAttribute('aria-pressed') !== 'true';
+            resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : ' distributions');
+            reset.hidden = !groups.some(select => select.value) && !selected.length && !postal && !search.value && !from?.value && !days.length && near.getAttribute('aria-pressed') !== 'true';
         };
         const mapbox = mapElement && config.mapbox && window.mapboxgl ? createMapboxFinder(mapElement, status, config.mapbox, palette) : null;
         const refresh = async () => {
@@ -396,7 +543,6 @@
             refine.setAttribute('aria-expanded',String(!options.hidden));
         });
         dayButtons.concat(choices).forEach(input => input.addEventListener('change', changeFilters));
-        week?.addEventListener('change',changeFilters);
         groups.forEach(select => select.addEventListener('change',changeFilters));
         zip.addEventListener('input',changeFilters);
         if (mapbox && navigator.geolocation) {
@@ -423,7 +569,6 @@
         search.addEventListener('input', changeFilters);
         from?.addEventListener('change', changeFilters);
         reset.addEventListener('click', () => {
-            if (week) week.value = '';
             groups.forEach(select => select.value = '');
             search.value = '';
             zip.value = '';
@@ -528,7 +673,7 @@
                 root.classList.add('scgc-custom');
             }
             const panels = [...root.querySelectorAll('.scgc-panel')];
-            const refreshers = panels.map(initPanel);
+            const refreshers = panels.map(panel => panel.dataset.view === 'market' ? initCalendar(panel) : initPanel(panel));
             const switches = [...root.querySelectorAll('.scgc-switch button')];
             const select = (value) => {
                 switches.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === value)));
