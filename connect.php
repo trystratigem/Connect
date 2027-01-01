@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.7.6
+ * Version: 0.7.7
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.7.6';
+    const VERSION = '0.7.7';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -477,7 +477,7 @@ final class SCG_Connect {
             $finish = self::expiry($begin, (int) self::meta($event->ID,'end'));
             $attributes = sprintf(' data-start="%d" data-end="%d" data-until="%s"', $begin,$finish,esc_attr(wp_date('Y-m-d',$finish)));
         }
-        echo '<article class="scgc-card" data-category="' . esc_attr($category) . '"' . $attributes . ' data-address="' . esc_attr($address) . '"' . ($event ? ' data-date="' . esc_attr(wp_date('Y-m-d', (int) self::meta($event->ID, 'start'))) . '" data-type="' . esc_attr(self::meta($event->ID, 'type')) . '"' : '') . '><h3>' . esc_html($title) . '</h3>';
+        echo '<article class="scgc-card" data-category="' . esc_attr($category) . '"' . $attributes . ' data-services="' . esc_attr($event ? '' : $services) . '" data-address="' . esc_attr($address) . '"' . ($event ? ' data-date="' . esc_attr(wp_date('Y-m-d', (int) self::meta($event->ID, 'start'))) . '" data-type="' . esc_attr(self::meta($event->ID, 'type')) . '"' : '') . '><h3>' . esc_html($title) . '</h3>';
         if ($event) {
             $start = (int) self::meta($event->ID, 'start');
             $end = (int) self::meta($event->ID, 'end');
@@ -560,7 +560,7 @@ final class SCG_Connect {
         foreach ($choices as $index=>$choice) {
             printf('<label><input type="checkbox" data-choice="%d" value="%s"><i aria-hidden="true"></i>%s</label>', $index,esc_attr($choice),esc_html($choice));
         }
-        echo '</div><small class="scgc-multi"><i></i> Multiple services</small></fieldset>';
+        echo '</div></fieldset>';
         if (!$agencies) echo '<label class="scgc-date-filter">Starting on<input type="date" class="scgc-from"></label>';
         echo '</div></div>';
     }

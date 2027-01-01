@@ -1,7 +1,7 @@
 (() => {
     'use strict';
     const config = window.SCGC_CONFIG || {};
-    function createMapboxFinder(element, status, token) {
+    function createMapboxFinder(element, status, token, palette) {
         const cache = new Map();
         const root = element.closest('.scgc-connect');
         let popup;
@@ -142,9 +142,15 @@
                         button.type = 'button';
                         button.className = 'scgc-dot';
                         const kinds = new Set(group.flatMap(item=>item.choices));
-                        button.style.setProperty('--pin', config.color || (kinds.size > 1 ? '#df8906' : card.dataset.color));
+                        button.style.setProperty('--pin', card.dataset.color);
                         const face = document.createElement('span');
                         face.className = 'scgc-face';
+                        if (kinds.size > 1 && !config.color) {
+                            const slices = [...kinds].map((kind, i) =>
+                                palette[kind % palette.length] + ' ' +
+                                (100*i/kinds.size) + '% ' + (100*(i+1)/kinds.size) + '%');
+                            face.style.background = 'conic-gradient(' + slices.join(',') + ')';
+                        }
                         button.append(face);
                         if (animate) face.hidden = true;
                         const marker = new window.mapboxgl.Marker({element:button,anchor:'center'}).setLngLat(point).addTo(map);
@@ -232,8 +238,31 @@
         const weekdays = ['sun','mon','tue','wed','thu','fri','sat'];
         const palette = config.color ? [config.color] : ['#137261','#c54d21','#6644ad','#1460a9','#ab2265','#087895','#826209'];
         const names = new Map();
+        function serviceIndex(value) {
+            const key = normalize(value).trim();
+            if (names.has(key)) return names.get(key);
+            if (key === 'pantry') return names.get('food pantry');
+            if (key === 'food pantry') return names.get('pantry');
+        }
+        function serviceDots(card) {
+            const title = card.querySelector('h3');
+            if (!title || !card.choices.length) return;
+            const dots = document.createElement('button');
+            dots.type = 'button';
+            dots.className = 'scgc-info scgc-dots';
+            dots.dataset.help = 'Services: ' + card.choices.map(i => choices[i].value).join(', ');
+            dots.setAttribute('aria-label',dots.dataset.help);
+            dots.setAttribute('aria-expanded','false');
+            card.choices.forEach(index => {
+                const dot = document.createElement('i');
+                dot.setAttribute('aria-hidden','true');
+                dot.style.setProperty('--pin',palette[index % palette.length]);
+                dots.append(dot);
+            });
+            title.prepend(dots);
+        }
         choices.forEach((input,index) => {
-            names.set(normalize(input.value), index);
+            names.set(normalize(input.value).trim(), index);
             input.closest('label').style.setProperty('--pin',palette[index%palette.length]);
         });
 
@@ -266,8 +295,16 @@
         cards.forEach(card => {
             card.days = parseDays(card.querySelector('.scgc-hours')?.innerText || '');
             const services = card.querySelector('.scgc-services');
-            const labels = card.dataset.date ? [card.dataset.type] : (services?.textContent || '').split('\n');
-            card.choices = labels.map(label => names.get(normalize(label))).filter(index => index !== undefined);
+            if (card.dataset.date) {
+                const type = names.get(normalize(card.dataset.type).trim());
+                card.choices = type === undefined ? [] : [type];
+            } else {
+                const raw = card.dataset.services || services?.innerText || services?.textContent || '';
+                const labels = raw.split(/\r?\n/).flatMap(line =>
+                    names.has(normalize(line).trim()) ? [line] : line.split(/[,;|]/));
+                card.choices = [...new Set(labels.map(serviceIndex).filter(index => index !== undefined))];
+                serviceDots(card);
+            }
             card.searchText = normalize(card.textContent + ' ' + card.dataset.address);
         });
         const filter = () => {
@@ -283,7 +320,6 @@
                 card.hidden = !onDay || !afterDate || !inZip || (selected.length > 0 && match === undefined) ||
                     !terms.every(term => card.searchText.includes(term));
                 card.dataset.color = match === undefined ? (config.color || '#586779') : palette[match%palette.length];
-                if (!selected.length && card.choices.length > 1) card.dataset.color = config.color || '#df8906';
                 card.style.setProperty('--pin',card.dataset.color);
             });
             const count = visible().length;
@@ -291,7 +327,7 @@
             resultCount.textContent = count + ' of ' + cards.length + (panel.dataset.view === 'agencies' ? ' agencies' : ' distributions');
             reset.hidden = !selected.length && !postal && !search.value && !from?.value && !days.length && near.getAttribute('aria-pressed') !== 'true';
         };
-        const mapbox = mapElement && config.mapbox && window.mapboxgl ? createMapboxFinder(mapElement, status, config.mapbox) : null;
+        const mapbox = mapElement && config.mapbox && window.mapboxgl ? createMapboxFinder(mapElement, status, config.mapbox, palette) : null;
         const refresh = async () => {
             if (panel.hidden) return;
             filter();

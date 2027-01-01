@@ -51,8 +51,7 @@
 .scgc-connect .scgc-options input[type=checkbox] {appearance:auto;accent-color:var(--green);height:16px;width:16px;padding:0;margin:0;align-self:flex-start;flex:0 0 16px;transform:translateY(1px)}
 .scgc-connect .scgc-options label:has(:checked) {font-weight:690;color:var(--green)}
 .scgc-connect .scgc-options .scgc-choices label {display:grid;grid-template-columns:16px 12px minmax(0,1fr);gap:6px}
-.scgc-connect .scgc-choices i,.scgc-connect .scgc-multi i,.scgc-connect .scgc-key i {display:inline-block;width:12px;height:12px;margin:0;flex:0 0 12px;border-radius:50%;background:var(--pin,#596778);border:1px solid #14344454}
-.scgc-connect .scgc-multi {display:flex;align-items:center;gap:7px;line-height:1.35;margin:13px 0 0;font-size:12px;color:var(--muted);--pin:#df8906}
+.scgc-connect .scgc-choices i,.scgc-connect .scgc-key i {display:inline-block;width:12px;height:12px;margin:0;flex:0 0 12px;border-radius:50%;background:var(--pin,#596778);border:1px solid #14344454}
 .scgc-connect .scgc-date-filter {grid-column:1/-1}
 .scgc-connect .scgc-meta {padding:10px 20px 16px;display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:650;color:var(--muted);border-bottom:1px solid var(--line)}
 .scgc-connect .scgc-reset {background:none;padding:3px 0;border:0;text-decoration:underline;text-underline-offset:3px;color:var(--green)}
@@ -149,7 +148,6 @@
 .scgc-connect .scgc-panel>.scgc-toolbar .scgc-days,.scgc-connect .scgc-panel>.scgc-toolbar .scgc-choices {display:flex;flex-wrap:wrap;gap:2px 17px}
 .scgc-connect .scgc-panel>.scgc-toolbar .scgc-date-filter {grid-column:auto;align-self:start;max-width:220px}
 .scgc-connect .scgc-panel>.scgc-toolbar .scgc-options legend {margin-bottom:5px}
-.scgc-connect .scgc-panel>.scgc-toolbar .scgc-multi {margin-top:6px}
 .scgc-connect .scgc-panel>.scgc-toolbar .scgc-refine {display:inline-block}
 .scgc-connect .scgc-sidebar .scgc-meta {padding:11px 19px;border-block:1px solid var(--line);min-height:42px}
 .scgc-connect .scgc-map-column {overflow:hidden;min-height:0}
@@ -271,7 +269,7 @@
     z-index:1;
 }
 .scgc-connect.scgc-custom .scgc-card h3:before,
-.scgc-connect.scgc-custom :is(.scgc-face,.scgc-choices i,.scgc-multi i) {
+.scgc-connect.scgc-custom :is(.scgc-face,.scgc-choices i) {
     border:0;
     border-radius:0;
     box-shadow:none;
@@ -291,3 +289,22 @@
     .scgc-connect .scgc-toolbar :is(input[type=search],input[type=date],select):focus {border-color:Highlight}
 }
 .scgc-connect .scgc-face[hidden] {display:none}
+
+.scgc-connect .scgc-card h3:has(.scgc-dots)::before {display:none}
+.scgc-connect .scgc-card h3 button.scgc-dots {
+    width:auto;
+    min-width:0;
+    margin:0 5px 0 0;
+    vertical-align:middle;
+    background:transparent;
+    box-shadow:none;
+}
+.scgc-connect .scgc-dots i {
+    display:block;
+    width:15px;
+    height:15px;
+    border:1.5px solid white;
+    border-radius:50%;
+    background:var(--pin);
+}
+.scgc-connect .scgc-dots i+i {margin-left:-5px}
