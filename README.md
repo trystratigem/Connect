@@ -1,4 +1,6 @@
-# Connect 0.7.7
+# Connect 0.7.8
+
+Connect publishes a **Find Food** page with `[connect_unified_top]` on activation or the first administrator visit after updating. It reuses existing pages containing that shortcode and respects later edits or deletion.
 
 Connect manages partner agencies and mobile food distributions in WordPress. Each partner has its own address. Open Distributions → Distribution locations to manage reusable stops. Existing distribution links remain valid.
 

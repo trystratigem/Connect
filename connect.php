@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.7.7
+ * Version: 0.7.8
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,13 +13,16 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.7.7';
+    const VERSION = '0.7.8';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
 
     public static function init() {
         add_action('init', [self::class, 'types']);
+        register_activation_hook(__FILE__, [self::class, 'finder_page']);
+        // Active installations do not run the activation hook on update.
+        add_action('admin_init', [self::class, 'finder_page']);
         add_action('add_meta_boxes', [self::class, 'boxes']);
         add_action('save_post_' . self::LOCATION, [self::class, 'save'], 10, 2);
         add_action('save_post_' . self::EVENT, [self::class, 'save'], 10, 2);
@@ -36,6 +39,36 @@ final class SCG_Connect {
             foreach (array_keys(self::FORMATS + self::LEGACY_FORMATS) as $format) {
                 add_shortcode(self::tag($view,$format), static fn()=>self::shortcode(['view'=>$view,'format'=>$format]));
             }
+        }
+    }
+
+    public static function finder_page() {
+        // Respect subsequent edits, unpublishing and intentional deletion.
+        if (get_option('scgc_finder_page_id', 0) || !current_user_can('manage_options') || !current_user_can('publish_pages')) return;
+        if (!add_option('scgc_creating_page', time(), '', false)) {
+            if ((int) get_option('scgc_creating_page', 0) < time() - 300) delete_option('scgc_creating_page');
+            return;
+        }
+        try {
+            $tag = self::tag('both', 'top');
+            $pages = get_posts([
+                'post_type'=>'page', 'post_status'=>['publish','draft','private','pending','future','trash'],
+                's'=>$tag, 'posts_per_page'=>-1, 'orderby'=>'ID', 'order'=>'ASC',
+            ]);
+            foreach ($pages as $page) {
+                if (has_shortcode($page->post_content, $tag)) {
+                    update_option('scgc_finder_page_id', $page->ID);
+                    return;
+                }
+            }
+            $id = wp_insert_post([
+                'post_type'=>'page', 'post_title'=>'Find Food', 'post_name'=>'find-food',
+                'post_status'=>'publish', 'post_content'=>"<!-- wp:shortcode -->\n[$tag]\n<!-- /wp:shortcode -->",
+                'comment_status'=>'closed', 'ping_status'=>'closed',
+            ], true);
+            if (!is_wp_error($id) && $id) update_option('scgc_finder_page_id', $id);
+        } finally {
+            delete_option('scgc_creating_page');
         }
     }
 
