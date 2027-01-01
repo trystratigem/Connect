@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 /** Administrator-only CSV import. All imported locations remain drafts. */
 final class SCGC_Import {
     private const LIMIT = 100;
-    private const FIELDS = ['date','start','end','type','name', 'address', 'agency', 'phone', 'hours', 'services', 'eligibility'];
+    private const FIELDS = ['date','start','end','type','name', 'address', 'agency', 'phone', 'hours', 'services', 'eligibility','display_address'];
 
     public static function init() {
         // Registered by the Connect workspace.
@@ -37,7 +37,7 @@ final class SCGC_Import {
         if (!in_array('name', $header, true) || !in_array('address', $header, true) ||
             count($header) !== count(array_unique($header)) || array_diff($header, self::FIELDS)) {
             fclose($stream);
-            return new WP_Error('header', 'Use name and address as required column headers. Optional columns: agency, phone, hours, services, eligibility.');
+            return new WP_Error('header', 'Use name and address as required column headers. Optional columns: display_address, agency, phone, hours, services, eligibility.');
         }
         $existing = [];
         $ids = get_posts(['post_type' => SCG_Connect::LOCATION, 'post_status' => ['publish', 'draft', 'pending', 'private', 'future'], 'numberposts' => -1, 'fields' => 'ids']);
@@ -124,6 +124,7 @@ final class SCGC_Import {
                 'post_type' => SCG_Connect::LOCATION, 'post_status' => 'draft', 'post_title' => $row['name'],
                 'meta_input' => [
                     '_scgc_eligibility' => $row['eligibility'],
+                    '_scgc_display_address' => empty($row['begin']) ? ($row['display_address'] ?? '') : '',
                     '_scgc_address' => $row['address'], '_scgc_agency' => $row['agency'],
                     '_scgc_phone' => $row['phone'], '_scgc_hours' => $row['hours'],
                     '_scgc_services' => $row['services'], '_scgc_inactive' => '0',
@@ -138,7 +139,7 @@ final class SCGC_Import {
             }
             if ($row['begin']) {
                 $event = wp_insert_post(wp_slash(['post_type'=>SCG_Connect::EVENT, 'post_title'=>$row['name'], 'post_status'=>'draft',
-                    'meta_input'=>['_scgc_location'=>$id, '_scgc_start'=>$row['begin'], '_scgc_end'=>$row['finish'], '_scgc_type'=>$row['type']]]), true);
+                    'meta_input'=>['_scgc_location'=>$id, '_scgc_display_address'=>$row['display_address'] ?? '', '_scgc_start'=>$row['begin'], '_scgc_end'=>$row['finish'], '_scgc_type'=>$row['type']]]), true);
                 if (!$event || is_wp_error($event)) $failed[] = $row['line'];
                 else $events++;
             }
@@ -168,9 +169,9 @@ final class SCGC_Import {
         }
         echo '<section class="scga-panel"><h2>Download a blank template</h2><div class="scga-templates">';
         $templates = [
-            'Partner agencies'=>'agency_name,address,phone,hours,services,eligibility',
-            'Distribution locations'=>'location_name,address,phone',
-            'Distributions'=>'distribution_name,address,date,start,end,type',
+            'Partner agencies'=>'agency_name,address,phone,hours,services,eligibility,display_address',
+            'Distribution locations'=>'location_name,address,phone,display_address',
+            'Distributions'=>'distribution_name,address,date,start,end,type,display_address',
         ];
         foreach ($templates as $label=>$header) {
             printf('<a class="scga-button" download="connect-%s.csv" href="data:text/csv;charset=utf-8,%s"><span class="dashicons dashicons-download" aria-hidden="true"></span>%s CSV</a>', esc_attr(sanitize_title($label)), rawurlencode($header."\r\n"), esc_html($label));

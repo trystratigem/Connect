@@ -509,7 +509,7 @@ final class SCGC_Admin {
 
     private static function stored($type, $id) {
         $values = [];
-        $keys = $type === SCG_Connect::LOCATION ? ['address','place_id','agency','inactive','phone','hours','services','eligibility'] : ['location','start','end','type','registration','notes','required'];
+        $keys = $type === SCG_Connect::LOCATION ? ['address','display_address','place_id','agency','inactive','phone','hours','services','eligibility'] : ['location','display_address','start','end','type','registration','notes','required'];
         foreach ($keys as $key) {
             $value = $id ? SCG_Connect::meta($id, $key) : '';
             if (in_array($key, ['start', 'end'], true) && $value) $value = wp_date('Y-m-d\TH:i', (int) $value);
@@ -670,7 +670,8 @@ final class SCGC_Admin {
     }
 
     private static function location_fields($values) {
-        self::field($values, 'address', 'Street address', 'text', 'Include city, state and ZIP for directions. Visitors see the address without the ZIP.');
+        self::field($values, 'address', 'Street address', 'text', 'Include city, state and ZIP for directions. A custom description below changes only what visitors read.');
+        SCG_Connect::address_description($values['display_address'] ?? '');
         echo '<p id="scga-address-status" role="status" class="scga-hint"></p>';
         self::field($values, 'phone', 'Public phone', 'tel');
         echo '</section>';
@@ -715,6 +716,7 @@ final class SCGC_Admin {
         }
         if ($current && !$found) printf('<option value="%d" selected>%s (unpublished)</option>', $current, esc_html(get_post_type($current) === SCG_Connect::LOCATION ? get_the_title($current) : 'Missing location'));
         echo '</select></label><div class="scga-map-actions"><a class="scga-button" href="' . esc_url(self::url('scgc-locations', ['edit' => 'new'])) . '" target="_blank" rel="noopener noreferrer">Add a new location</a><button type="button" class="scga-button" id="scga-refresh-locations">Refresh locations</button></div><p class="scga-hint" id="scga-location-status" role="status">Choose a site by name or address. After adding one in a new tab, refresh the list here.</p>';
+        SCG_Connect::address_description($values['display_address'] ?? '','scgc',true);
         SCG_Connect::type_select($values['type']);
         echo '</section>';
         self::section('Schedule', 'Times use the WordPress site timezone: ' . wp_timezone_string() . '.');
@@ -753,7 +755,7 @@ final class SCGC_Admin {
         if (!in_array($status, ['draft', 'publish'], true) && (!$post || $post->post_status !== $status)) wp_die('Invalid publishing status.');
         if ($status === 'publish' && (!$post || $post->post_status !== 'publish') && !self::can_publish($type)) wp_die('You cannot publish this record.');
         $raw = isset($_POST['scgc']) && is_array($_POST['scgc']) ? wp_unslash($_POST['scgc']) : [];
-        $data = [];
+        $data = ['custom_address'=>!empty($raw['custom_address']) ? '1' : '0'];
         foreach (self::stored($type, 0) as $key => $unused) {
             $value = is_string($raw[$key] ?? null) ? $raw[$key] : '';
             $data[$key] = in_array($key, ['notes','hours','services'], true) ? sanitize_textarea_field($value) : sanitize_text_field($value);

@@ -320,3 +320,16 @@ body.connect-screen .scga-main .scga-editor .scga-editor-side .scga-publish-bar 
 .scgc-admin .scga-brand .dashicons {color:color-mix(in srgb,var(--scga-primary) 40%,white)}
 .scgc-admin .scga-day-picks label:has(:checked) span::before {content:'✓ ';font-size:.95em}
 .scgc-admin .scga-closures form {display:flex;align-items:center;flex-wrap:wrap}
+
+.scga-address-description {margin:12px 0 18px}
+.scga-address-description .scga-check {display:flex;gap:8px;align-items:baseline;cursor:pointer}
+.scga-address-description .scga-field {margin-top:10px}
+.scga-address-description [hidden] {display:none!important}
+.scga-address-description input[type=text] {width:100%}
+
+.scgc-admin .scga-symbol {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px}
+.scgc-admin .scga-symbol .scga-symbol-preview {width:29px;height:29px;border-radius:50%;background:var(--scga-primary)}
+.scgc-admin .scga-symbol label {display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-weight:600;min-width:0}
+.scgc-admin .scga-symbol [hidden] {display:none!important}
+.scgc-admin .scga-symbol select,.scgc-admin .scga-symbol input[type=file] {max-width:100%;min-width:0;flex:1 1 auto}
+.scgc-admin .scga-symbol input[type=file] {width:min(100%,280px);margin:0}

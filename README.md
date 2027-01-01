@@ -1,4 +1,4 @@
-# Connect 0.8.3
+# Connect 0.8.4
 
 Connect publishes a **Find Food** page with `[connect_unified_top]` on activation or the first administrator visit after updating. It reuses existing pages containing that shortcode and respects later edits or deletion.
 
@@ -70,3 +70,12 @@ Connect → Settings → Finder layouts shows the saved finder page, publication
 Universal cancellation dates in Market Fresh apply to all stops on the destination date, including future additions. Removing a cancellation date preserves individual stop exceptions. Weeks run Monday through Sunday, from this week through four weeks ahead. Month view stays on the current month. Set the site time zone under WordPress Settings → General for live stop status.
 
 In the partner agency editor, select the days that share a time range. Add more ranges for different hours and split shifts. Keep irregular hours and exceptions in the notes field.
+
+
+### Display addresses and icons
+
+Enter a complete street address for maps, ZIP searches and directions. Select “Use a different address description on the finder” to replace the visible address with a landmark or intersection. An individual distribution can override its saved location’s wording. Clearing the override restores the location default. The street address is sent to mapping services and remains in page data.
+
+The optional CSV column display_address works with agency, location, distribution and weekly stop imports. Append it after the existing columns in weekly CSVs. Leave it blank for the usual address format.
+
+In Settings, select an icon beside each agency service or distribution type. Choose a built-in shape, keep the dot, or upload a simple SVG up to 32 KB. Filters, result cards and map markers use the same symbols. The one-color setting changes their color independently of the shapes.

@@ -268,15 +268,6 @@
     box-shadow:0 0 0 5px #ffffff99;
     z-index:1;
 }
-.scgc-connect.scgc-custom .scgc-card h3:before,
-.scgc-connect.scgc-custom :is(.scgc-face,.scgc-choices i) {
-    border:0;
-    border-radius:0;
-    box-shadow:none;
-    -webkit-mask:var(--marker-mask) center/contain no-repeat;
-    mask:var(--marker-mask) center/contain no-repeat;
-}
-.scgc-connect.scgc-custom .scgc-map button.scgc-dot {width:30px;height:30px}
 @media (prefers-reduced-motion:no-preference) {
     .scgc-connect .scgc-enter {animation:scgc-arrive 350ms ease-out var(--delay) backwards}
     @keyframes scgc-arrive {
@@ -505,3 +496,33 @@
 .scgc-connect .scgc-calendar [data-step][hidden] {display:none!important}
 .scgc-connect .scgc-period button[data-step]:disabled {opacity:.38;cursor:default}
 .scgc-connect .scgc-stop a:focus-visible {outline:2px solid var(--green);outline-offset:3px}
+
+
+/* Marker images are masks: each service keeps its own palette color. */
+.scgc-connect .scgc-card h3.scgc-symbol::before,
+.scgc-connect .scgc-choices label i.scgc-symbol,
+.scgc-connect .scgc-dots i.scgc-symbol,
+.scgc-connect .scgc-face i.scgc-symbol {
+    display:inline-block;
+    width:19px;height:19px;flex:0 0 19px;
+    border:0;border-radius:0;
+    background:var(--pin);
+    -webkit-mask:var(--marker-mask) center/contain no-repeat;
+    mask:var(--marker-mask) center/contain no-repeat;
+    vertical-align:middle;
+}
+.scgc-connect .scgc-choices label:has(i.scgc-symbol) {grid-template-columns:16px 19px minmax(0,1fr)}
+.scgc-connect .scgc-card h3:has(.scgc-symbol) .scgc-dots {gap:2px}
+.scgc-connect .scgc-card h3:has(.scgc-symbol) .scgc-dots i+i {margin-left:0}
+.scgc-connect .scgc-map button.scgc-dot.scgc-symbol-pin {
+    width:34px;height:34px;overflow:visible;isolation:isolate;
+    background:transparent;border:0;padding:0;
+}
+.scgc-connect .scgc-map button.scgc-symbol-pin .scgc-symbols {
+    border:2px solid var(--pin);
+    background:white;box-shadow:0 2px 6px #152e4360;
+    display:flex;align-items:center;justify-content:center;gap:1px;
+}
+.scgc-connect .scgc-map .scgc-symbols i.scgc-symbol {width:22px;height:22px;flex-basis:22px}
+.scgc-connect .scgc-map button.scgc-symbol-pin .scgc-symbols:has(i+i) {width:max-content;border-radius:18px;padding:4px 6px;position:relative;left:50%;translate:-50% 0}
+.scgc-connect .scgc-map .scgc-symbols:has(i+i) i.scgc-symbol {width:16px;height:16px;flex-basis:16px}

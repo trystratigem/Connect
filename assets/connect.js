@@ -1,6 +1,12 @@
 (() => {
     'use strict';
     const config = window.SCGC_CONFIG || {};
+    function paintSymbol(element, image) {
+        if (!element || !image || !/^[a-z0-9+/]+=*$/i.test(image)) return;
+        element.classList.add('scgc-symbol');
+        element.style.setProperty('--marker-mask','url("data:image/svg+xml;base64,' + image + '")');
+    }
+
     function createMapboxFinder(element, status, token, palette) {
         const cache = new Map();
         const root = element.closest('.scgc-connect');
@@ -177,7 +183,19 @@
                         button.style.setProperty('--pin', card.dataset.color);
                         const face = document.createElement('span');
                         face.className = 'scgc-face';
-                        if (kinds.size > 1 && !config.color) {
+                        const active = [...new Map(group.flatMap(item=>item.renderedIcons || [])
+                            .map(symbol=>[symbol.index,symbol])).values()].slice(0,3);
+                        if (active.length) {
+                            button.classList.add('scgc-symbol-pin');
+                            face.classList.add('scgc-symbols');
+                            for (const entry of active) {
+                                const glyph = document.createElement('i');
+                                glyph.setAttribute('aria-hidden','true');
+                                glyph.style.setProperty('--pin',entry.color);
+                                paintSymbol(glyph,entry.image);
+                                face.append(glyph);
+                            }
+                        } else if (kinds.size > 1 && !config.color) {
                             const slices = [...kinds].map((kind, i) =>
                                 palette[kind % palette.length] + ' ' +
                                 (100*i/kinds.size) + '% ' + (100*(i+1)/kinds.size) + '%');
@@ -345,12 +363,12 @@
                     link.href = destination;
                     link.target = '_blank';
                     link.rel = 'noopener noreferrer';
-                    link.setAttribute('aria-label','Get directions to '+stop.name+' at '+stop.address);
+                    link.setAttribute('aria-label',text+' · Get directions to '+stop.name);
                     return link;
                 };
                 title.append(directions(stop.name));
                 const address = make('p','');
-                address.append(directions(stop.address));
+                address.append(directions(stop.display_address || stop.address));
                 card.append(make('time','',clock(stop.start)+' – '+clock(stop.end)),title,address);
                 if (stop.status !== 'Cancelled') {
                     card.dataset.start = key+'T'+stop.start;
@@ -523,13 +541,16 @@
                 const dot = document.createElement('i');
                 dot.setAttribute('aria-hidden','true');
                 dot.style.setProperty('--pin',palette[index % palette.length]);
+                paintSymbol(dot,choices[index].dataset.icon);
                 dots.append(dot);
             });
             title.prepend(dots);
         }
         choices.forEach((input,index) => {
             names.set(normalize(input.value).trim(), index);
-            input.closest('label').style.setProperty('--pin',palette[index%palette.length]);
+            const label = input.closest('label');
+            label.style.setProperty('--pin',palette[index%palette.length]);
+            if (input.dataset.icon) paintSymbol(label.querySelector('i'),input.dataset.icon);
         });
 
         // A weekly filter is independent of current time. Retain posted time exceptions on the card.
@@ -589,6 +610,11 @@
                 card.hidden = !inGroup || !onDay || !afterDate || !inZip || (selected.length > 0 && match === undefined) ||
                     !terms.every(term => card.searchText.includes(term));
                 card.dataset.color = match === undefined ? (config.color || '#586779') : palette[match%palette.length];
+                const shown = selected.length ? card.choices.filter(index=>selected.includes(index)) : card.choices;
+                card.renderedIcons = shown.filter(index=>choices[index].dataset.icon).map(index=>({
+                    index, image:choices[index].dataset.icon, color:palette[index%palette.length]
+                }));
+                if (card.dataset.date && card.renderedIcons.length) paintSymbol(card.querySelector('h3'),card.renderedIcons[0].image);
                 card.style.setProperty('--pin',card.dataset.color);
             });
             const count = visible().length;
@@ -753,10 +779,6 @@
     const init = () => {
         if (document.querySelector?.('.scgc-connect')) installTypeHelp();
         document.querySelectorAll('.scgc-connect').forEach(root => {
-            if (config.icon) {
-                root.style.setProperty('--marker-mask', 'url("data:image/svg+xml;base64,' + config.icon + '")');
-                root.classList.add('scgc-custom');
-            }
             const panels = [...root.querySelectorAll('.scgc-panel')];
             const refreshers = panels.map(panel => panel.dataset.view === 'market' ? initCalendar(panel) : initPanel(panel));
             const switches = [...root.querySelectorAll('.scgc-switch button')];

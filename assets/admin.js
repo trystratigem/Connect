@@ -268,6 +268,7 @@ document.querySelectorAll('[data-options]').forEach(section => {
         row.querySelectorAll('[name]').forEach(field => field.name = field.name.replace('__row__',next));
         next++;
         template.before(row);
+        row.querySelectorAll('[data-symbol]').forEach(previewSymbol);
         row.querySelector('input').focus();
     });
     section.addEventListener('click', event => {
@@ -370,4 +371,51 @@ document.addEventListener('input', event => {
         count += matches;
     });
     schedule.querySelector('[data-stop-empty]').hidden = count !== 0;
+});
+
+document.querySelectorAll('[data-public-toggle]').forEach(toggle=>{
+    const field = toggle.closest('.scga-address-description').querySelector('[data-public-field]');
+    const sync = () => { field.hidden = !toggle.checked; };
+    sync();
+    toggle.addEventListener('change',()=>{
+        sync();
+        if (toggle.checked) field.querySelector('input').focus();
+    });
+});
+
+// Each settings row owns its image, including rows added from a template.
+function previewSymbol(row) {
+    const select = row.querySelector('[data-symbol-select]');
+    const upload = row.querySelector('[data-symbol-upload]');
+    const preview = row.querySelector('.scga-symbol-preview');
+    const custom = select.value === 'svg';
+    upload.hidden = !custom;
+    const input = upload.querySelector('input');
+    input.disabled = !custom;
+    const file = input.files[0];
+    const saved = select.selectedOptions[0].dataset.image;
+    if (preview.dataset.local) {
+        URL.revokeObjectURL(preview.dataset.local);
+        delete preview.dataset.local;
+    }
+    input.setCustomValidity('');
+    let image = saved ? 'data:image/svg+xml;base64,' + saved : '';
+    if (custom && file) {
+        if (file.size > 32768 || !/\.svg$/i.test(file.name)) {
+            input.setCustomValidity('Choose an SVG up to 32 KB.');
+            input.reportValidity();
+        } else {
+            preview.dataset.local = URL.createObjectURL(file);
+            image = preview.dataset.local;
+        }
+    }
+    preview.hidden = custom && !image;
+    preview.style.mask = image ? 'url("'+image+'") center/contain no-repeat' : '';
+    preview.style.webkitMask = preview.style.mask;
+    preview.style.borderRadius = image ? '0' : '50%';
+}
+document.querySelectorAll('[data-symbol]').forEach(previewSymbol);
+document.addEventListener('change',event=>{
+    const row = event.target.closest('[data-symbol]');
+    if (row) previewSymbol(row);
 });

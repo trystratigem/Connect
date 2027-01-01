@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.8.3
+ * Version: 0.8.4
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.8.3';
+    const VERSION = '0.8.4';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -212,6 +212,75 @@ final class SCG_Connect {
         return $shapes ? base64_encode($doc->saveXML($svg)) : '';
     }
 
+    // The saved service names and distribution type records keep their original shape.
+    private const ICON_PATHS = [
+        'Basket'=>'M1 9h22l-3 12H4L1 9Zm5 3 1 6h2l-1-6H6Zm5 0v6h2v-6h-2Zm5 0-1 6h2l1-6h-2ZM4 8l5-7 2 1-4 6H4Zm13 0-4-6 2-1 5 7h-3Z',
+        'Bag'=>'M4 6h4a4 4 0 0 1 8 0h4l2 16H2L4 6Zm6 0h4a2 2 0 0 0-4 0Zm-2 4a4 4 0 0 0 8 0h-2a2 2 0 0 1-4 0H8Z',
+        'Truck'=>'M1 4h13v3h5l4 6v6h-2a3.5 3.5 0 0 1-7 0H9a3.5 3.5 0 0 1-7 0H1V4Zm15 5v4h4.5L18 9h-2ZM4 19a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Zm12 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z',
+        'Meal'=>'M1 11h22a11 11 0 0 1-8 10H9A11 11 0 0 1 1 11Zm5-2C8 6 3 5 6 1h2c-3 4 2 5 0 8H6Zm5 0c2-3-3-4 0-8h2c-3 4 2 5 0 8h-2Zm5 0c2-3-3-4 0-8h2c-3 4 2 5 0 8h-2Z',
+        'House'=>'M1 11 12 1l11 10-2 2-2-2v11h-5v-8h-4v8H5V11l-2 2-2-2Z',
+        'Heart'=>'M12 22 3 13C-4 5 6-2 12 5c6-7 16 0 9 8Z',
+        'Box'=>'M2 6 12 1l10 5-10 5L2 6Zm0 2 9 5v10l-9-5V8Zm11 5 9-5v10l-9 5V13Z',
+        'Pin'=>'M12 23S3 14 3 10a9 9 0 1 1 18 0c0 5-9 13-9 13Zm0-17a4 4 0 1 0 0 8 4 4 0 1 0 0-8Z',
+        'Star'=>'M12 1 15 8l8 1-6 6 2 8-7-4-7 4 2-8-6-6 8-1Z',
+    ];
+
+    private static function symbol_data($item) {
+        $shape = $item['shape'] ?? 'dot';
+        if (isset(self::ICON_PATHS[$shape])) {
+            return base64_encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="' . self::ICON_PATHS[$shape] . '"/></svg>');
+        }
+        return $shape === 'svg' ? ($item['image'] ?? '') : '';
+    }
+
+    private static function symbols($key) {
+        $saved = get_option(self::OPTION,[]);
+        if (isset($saved['symbols'])) return $saved['symbols'][$key] ?? [];
+        // An existing site may have chosen a single SVG before per-service icons existed.
+        if (($saved['marker_shape'] ?? '') !== 'svg' || empty($saved['marker_svg'])) return [];
+        $names = $key === 'types' ? array_column(self::distribution_types(),'name') : self::choices('services');
+        return array_fill_keys($names,['shape'=>'svg','image'=>$saved['marker_svg']]);
+    }
+
+    private static function symbol_field($key,$index,$name) {
+        $item = self::symbols($key)[$name] ?? [];
+        $shape = $item['shape'] ?? 'dot';
+        $image = $item['image'] ?? '';
+        $prefix = self::OPTION . '[marker_rows][' . $key . '][' . $index . ']';
+        echo '<div class="scga-symbol" data-symbol>';
+        printf('<span class="scga-symbol-preview" aria-hidden="true"></span><label>Icon<select name="%s[shape]" data-symbol-select>',esc_attr($prefix));
+        foreach (['dot'=>'Dot'] + array_combine(array_keys(self::ICON_PATHS),array_keys(self::ICON_PATHS)) + ['svg'=>'Custom SVG'] as $value=>$label) {
+            $svg = self::symbol_data(['shape'=>$value,'image'=>$image]);
+            printf('<option value="%s" data-image="%s"%s>%s</option>',esc_attr($value),esc_attr($svg),$value === $shape ? ' selected':'',esc_html($label));
+        }
+        echo '</select></label>';
+        printf('<input type="hidden" name="%s[image]" value="%s">',esc_attr($prefix),esc_attr($image));
+        printf('<label data-symbol-upload%s>%s<input type="file" accept=".svg,image/svg+xml" name="scgc_symbols[%s][%s]"></label>', $shape === 'svg'?'':' hidden',$image?'Replace saved SVG':'Upload SVG',esc_attr($key),esc_attr($index));
+        echo '</div>';
+    }
+
+    private static function symbol_options($input,$key,$index,$name) {
+        $row = $input['marker_rows'][$key][$index] ?? $input['symbols'][$key][$name] ?? [];
+        if (!is_array($row)) return [];
+        $shape = $row['shape'] ?? 'dot';
+        if (!is_string($shape) || (!isset(self::ICON_PATHS[$shape]) && $shape !== 'svg')) return [];
+        if ($shape !== 'svg') return ['shape'=>$shape];
+        $encoded = $row['image'] ?? '';
+        $image = is_string($encoded) && $encoded !== '' ? self::marker_image(base64_decode($encoded,true) ?: '') : '';
+        $files = $_FILES['scgc_symbols'] ?? [];
+        $error = $files['error'][$key][$index] ?? UPLOAD_ERR_NO_FILE;
+        if ($error !== UPLOAD_ERR_NO_FILE && isset($input['marker_rows'])) {
+            $path = $files['tmp_name'][$key][$index] ?? '';
+            $valid = $error === UPLOAD_ERR_OK && is_string($path) && is_uploaded_file($path) && filesize($path) <= 32768;
+            $svg = $valid ? self::marker_image(file_get_contents($path) ?: '') : '';
+            if ($svg) $image = $svg;
+            else add_settings_error(self::OPTION,'symbol_'.$key.'_'.$index,'Choose a plain SVG up to 32 KB for ' . esc_html($name) . '. Remove styles, scripts and embedded images.');
+        } elseif (!$image) {
+            add_settings_error(self::OPTION,'missing_'.$key.'_'.$index,'Upload an SVG for ' . esc_html($name) . ' or choose a built-in icon.');
+        }
+        return $image ? ['shape'=>'svg','image'=>$image] : [];
+    }
+
     public static function clean_options($input) {
         $token = is_string($input['mapbox'] ?? null) ? trim($input['mapbox']) : '';
         if ($token !== '' && !str_starts_with($token, 'pk.')) {
@@ -225,25 +294,7 @@ final class SCG_Connect {
         $options['accent'] = is_string($accent) && preg_match('/^#[0-9a-f]{6}$/iD',$accent) ? $accent : self::accent();
         $options['marker_color'] = is_string($color) && preg_match('/^#[a-f0-9]{6}$/iD', $color) ? $color : '#137261';
         $options['single_color'] = !empty($input['single_color']);
-        $options['marker_shape'] = ($input['marker_shape'] ?? '') === 'svg' ? 'svg' : 'dot';
-        // WordPress can sanitize twice on the first save.
-        if (isset($input['marker_svg'])) {
-            $options['marker_svg'] = self::marker_image(base64_decode((string) $input['marker_svg'], true) ?: '');
-        } else {
-            $options['marker_svg'] = get_option(self::OPTION, [])['marker_svg'] ?? '';
-            $file = $_FILES['scgc_icon'] ?? [];
-            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-                $valid = $file['error'] === UPLOAD_ERR_OK && $file['size'] <= 32768 && is_uploaded_file($file['tmp_name']);
-                $icon = $valid ? self::marker_image(file_get_contents($file['tmp_name'])) : '';
-                if ($icon) {
-                    $options['marker_svg'] = $icon;
-                    $options['marker_shape'] = 'svg';
-                } else {
-                    add_settings_error(self::OPTION, 'icon', 'Choose a plain SVG under 32 KB with simple paths or shapes. Remove scripts, styles and embedded images.');
-                }
-            }
-        }
-        if (!$options['marker_svg']) $options['marker_shape'] = 'dot';
+        $options['symbols'] = [];
         foreach (self::VIEWS as $view=>$label) {
             $options['formats'][$view] = self::layout($input['formats'][$view] ?? '');
         }
@@ -251,12 +302,21 @@ final class SCG_Connect {
             $list = $input[$key] ?? [];
             if (is_string($list)) $list = explode("\n", $list);
             $labels = array_map('sanitize_text_field', array_filter((array) $list, 'is_string'));
+            if ($key === 'services') {
+                foreach ($labels as $index=>$name) {
+                    if ($name === '') continue;
+                    $symbol = self::symbol_options($input,$key,$index,$name);
+                    if ($symbol) $options['symbols'][$key][$name] = $symbol;
+                }
+            }
             $options[$key] = implode("\n", array_unique(array_filter($labels,'strlen')));
         }
-        foreach ((array) ($input['types'] ?? []) as $row) {
+        foreach ((array) ($input['types'] ?? []) as $index=>$row) {
             if (!is_array($row)) continue;
             $name = sanitize_text_field($row['name'] ?? '');
             if ($name === '') continue;
+            $symbol = self::symbol_options($input,'types',$index,$name);
+            if ($symbol) $options['symbols']['types'][$name] = $symbol;
             $options['types'][strtolower($name)] = ['name'=>$name, 'description'=>sanitize_textarea_field($row['description'] ?? '')];
         }
         $options['types'] = array_values($options['types']);
@@ -296,6 +356,7 @@ final class SCG_Connect {
         echo '<div class="scga-option-row"><span class="dashicons dashicons-tag" aria-hidden="true"></span><div>';
         printf('<input type="text" aria-label="%s" placeholder="%s" name="%s" value="%s">', esc_attr($is_type ? 'Distribution type' : 'Option name'), $is_type ? 'Type name' : 'Option name', esc_attr($prefix . ($is_type ? '[name]' : '')), esc_attr($name));
         if ($is_type) printf('<textarea rows="2" aria-label="Public description" placeholder="What should visitors know?" name="%s[description]">%s</textarea>', esc_attr($prefix), esc_textarea($description));
+        if (in_array($key,['services','types'],true)) self::symbol_field($key,$index,$name);
         echo '</div><button type="button" class="scga-button" data-remove>Remove</button></div>';
     }
 
@@ -388,13 +449,8 @@ final class SCG_Connect {
                 self::options_panel('eligibility','Eligibility requirements');
             } else {
                 echo '<section class="scga-panel"><h2>Map markers</h2>';
-                $shape = $settings['marker_shape'] ?? 'dot';
                 $color = $settings['marker_color'] ?? '#137261';
-                printf('<label class="scga-field">Shape<select name="%s[marker_shape]"><option value="dot">Dot</option><option value="svg"%s>Custom SVG</option></select></label>', self::OPTION, $shape === 'svg' ? ' selected' : '');
-                echo '<label class="scga-field">Upload a marker<input type="file" name="scgc_icon" accept=".svg,image/svg+xml"></label><p>Upload a plain SVG up to 32 KB to use it for all pins. Its silhouette takes the marker color.</p>';
-                if (!empty($settings['marker_svg'])) {
-                    printf('<span style="display:inline-block;width:36px;height:36px;background:%s;mask:url(data:image/svg+xml;base64,%s) center/contain no-repeat"></span> Saved icon', esc_attr($color), esc_attr($settings['marker_svg']));
-                }
+                echo '<p>Pick individual icons in Agency options and Distribution types. Uploading an icon in one row affects only that row. Color settings here apply across the finder.</p>';
                 printf('<label class="scga-check"><input type="checkbox" name="%s[single_color]" value="1"%s> Use one color for all locations</label>', self::OPTION, empty($settings['single_color']) ? '' : ' checked');
                 printf('<label class="scga-field">Marker color<input type="color" name="%s[marker_color]" value="%s"></label></section>', self::OPTION, esc_attr($color));
                 echo '<section class="scga-panel"><h2>Mapbox</h2>';
@@ -412,10 +468,21 @@ final class SCG_Connect {
         $items = $key === 'types' ? self::distribution_types() : array_map(static fn($name)=>['name'=>$name], self::choices($key));
         echo '<section class="scga-panel" data-options><h2>' . esc_html($title) . '</h2>';
         if ($key === 'types') echo '<p>Visitors can tap the information icon for details. The Mobile distribution label and description appear together in its tooltip.</p>';
+        if (in_array($key,['types','services'],true)) echo '<p>Choose an icon for each row. Custom SVGs must be simple shapes under 32 KB. Icons use the marker color and appear on the map, cards and filters.</p>';
         foreach (array_values($items) as $i=>$row) self::option_row($key,$i,$row['name'],$row['description'] ?? '');
         echo '<template>';
         self::option_row($key,'__row__','');
         echo '</template><button type="button" class="scga-button" data-add>+ Add ' . esc_html(['types'=>'type','services'=>'service','eligibility'=>'requirement'][$key]) . '</button></section>';
+    }
+
+    public static function address_description($value,$prefix='scgc',$event=false) {
+        $value = trim((string)$value);
+        $key = $prefix ? $prefix . '[display_address]' : 'display_address';
+        $toggle = $prefix ? $prefix . '[custom_address]' : 'custom_address';
+        echo '<div class="scga-address-description">';
+        printf('<label class="scga-check"><input type="checkbox" name="%s" value="1" data-public-toggle%s> Use a different address description on the finder</label>',esc_attr($toggle),$value !== '' ? ' checked':'');
+        printf('<label class="scga-field" data-public-field><span>Address shown to visitors</span><input type="text" name="%s" value="%s" placeholder="Corner of Main St and 3rd Ave, next to the library"><small class="scga-hint">%s</small></label>',esc_attr($key),esc_attr($value),esc_html($event ? 'This distribution only. Leave blank to use the saved location’s display address. Directions use its street address.' : 'Only this text appears as the address. Maps, ZIP searches and directions use the street address above.'));
+        echo '</div>';
     }
 
     public static function public_address($address) {
@@ -478,7 +545,8 @@ final class SCG_Connect {
 
     public static function location_box($post) {
         wp_nonce_field('scgc_save', 'scgc_nonce');
-        self::input($post, 'address', 'Public address (staff-maintained)');
+        self::input($post, 'address', 'Street address for maps and directions');
+        self::address_description(self::meta($post->ID,'display_address'));
         echo '<p><label><input type="checkbox" name="scgc[agency]" value="1" ' . checked(self::meta($post->ID, 'agency'), '1', false) . '> Show in the partner agency locator</label></p>';
         echo '<p><label><input type="checkbox" name="scgc[inactive]" value="1" ' . checked(self::meta($post->ID, 'inactive'), '1', false) . '> Temporarily hide this location and its distributions</label></p>';
         self::input($post, 'phone', 'Public phone', 'tel');
@@ -496,6 +564,7 @@ final class SCG_Connect {
             printf('<option value="%d" %s>%s</option>', $location->ID, selected($current, $location->ID, false), esc_html($location->post_title));
         }
         echo '</select> <a href="' . esc_url(admin_url('post-new.php?post_type=' . self::LOCATION)) . '" target="_blank" rel="noopener">Add a new location</a></p>';
+        self::address_description(self::meta($post->ID,'display_address'),'scgc',true);
         foreach (['start' => 'Start date and time', 'end' => 'End date and time (optional)'] as $key => $label) {
             $timestamp = (int) self::meta($post->ID, $key);
             self::input($post, $key, $label, 'datetime-local', $timestamp ? wp_date('Y-m-d\TH:i', $timestamp) : '');
@@ -524,6 +593,9 @@ final class SCG_Connect {
     public static function fields($type, $data) {
         $get = static function ($key) use ($data) { return is_string($data[$key] ?? null) ? $data[$key] : ''; };
         $fields = [];
+        if (array_key_exists('display_address',$data) || isset($data['custom_address'])) {
+            $fields['display_address'] = $get('custom_address') === '1' ? sanitize_text_field($get('display_address')) : '';
+        }
         if ($type === self::LOCATION) {
             foreach (['address', 'phone'] as $key) $fields[$key] = sanitize_text_field($get($key));
             foreach (['agency', 'inactive'] as $key) $fields[$key] = $get($key) === '1' ? '1' : '0';
@@ -557,7 +629,6 @@ final class SCG_Connect {
         wp_localize_script('scgc', 'SCGC_CONFIG', [
             'mapbox'=>$token,
             'color'=>empty($settings['single_color']) ? '' : $settings['marker_color'],
-            'icon'=>($settings['marker_shape'] ?? '') === 'svg' ? ($settings['marker_svg'] ?? '') : '',
         ]);
     }
 
@@ -585,7 +656,9 @@ final class SCG_Connect {
         $id = $location->ID;
         $address = self::meta($id, 'address');
         $place = self::meta($id, 'place_id');
-        $display = self::public_address($address);
+        $display = $event ? trim((string)self::meta($event->ID,'display_address')) : '';
+        if ($display === '') $display = trim((string)self::meta($id,'display_address'));
+        if ($display === '') $display = self::public_address($address);
         if ($address) $place = '';
         $title = $event && trim($event->post_title) !== '' ? $event->post_title : $location->post_title;
         $query = $address ?: $location->post_title;
@@ -630,7 +703,7 @@ final class SCG_Connect {
                 self::distribution_info($type,$description);
             }
         }
-        if ($display || $place) {
+        if ($display || $place || $address) {
             printf('<a class="scgc-address" href="%s" target="_blank" rel="noopener noreferrer">%s</a>', esc_url($url), esc_html($display ?: 'Open location in Google Maps'));
         }
         if ($event) {
@@ -694,8 +767,10 @@ final class SCG_Connect {
         }
         echo '</div></fieldset>';
         echo '<fieldset><legend>' . ($agencies ? 'Services' : 'Distribution types') . '</legend><div class="scgc-choices">';
+        $symbols = self::symbols($agencies ? 'services' : 'types');
         foreach ($choices as $index=>$choice) {
-            printf('<label><input type="checkbox" data-choice="%d" value="%s"><i aria-hidden="true"></i>%s</label>', $index,esc_attr($choice),esc_html($choice));
+            $image = self::symbol_data($symbols[$choice] ?? []);
+            printf('<label><input type="checkbox" data-choice="%d" value="%s"%s><i aria-hidden="true"></i>%s</label>', $index,esc_attr($choice),$image ? ' data-icon="' . esc_attr($image) . '"' : '',esc_html($choice));
         }
         echo '</div></fieldset>';
         SCGC_Market::filters();

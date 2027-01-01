@@ -93,6 +93,9 @@ final class SCGC_Market {
         if (!$stop['name'] || !$stop['address'] || !in_array($stop['weekday'],self::DAYS,true) || !self::hours_ok($stop['start'],$stop['end'])) {
             throw new InvalidArgumentException('Enter a name, address, weekday and valid start and end times.');
         }
+        if (isset($row['display_address']) && is_string($row['display_address']) && trim($row['display_address']) !== '') {
+            $stop['display_address'] = sanitize_text_field($row['display_address']);
+        }
         $stop['changes'] = [];
         $date = $stop['cancelled_date'];
         if ($date) {
@@ -118,7 +121,7 @@ final class SCGC_Market {
         if (!$header) throw new InvalidArgumentException('Empty file.');
         $header[0] = preg_replace('/^\xEF\xBB\xBF/','',$header[0]);
         $header = array_map('trim',$header);
-        if ($header !== self::HEADER) throw new InvalidArgumentException('Check the first row. Expected: ' . implode(', ',self::HEADER) . '.');
+        if ($header !== self::HEADER && $header !== array_merge(self::HEADER,['display_address'])) throw new InvalidArgumentException('Check the first row. Expected: ' . implode(', ',self::HEADER) . '. Optional final column: display_address.');
         $line = 1;
         while (($row = fgetcsv($stream,0,',','"','')) !== false) {
             $line++;
@@ -135,6 +138,7 @@ final class SCGC_Market {
             $known[$identity] = $id;
             if (isset($stops[$id])) {
                 $stops[$id]['changes'] += $stop['changes'];
+                if (isset($stop['display_address'])) $stops[$id]['display_address'] = $stop['display_address'];
             } else $stops[$id] = $stop;
         }
         return $stops;
@@ -172,7 +176,7 @@ final class SCGC_Market {
         if ($mode === 'template') {
             header('Content-Type: text/csv');
             header('Content-Disposition: attachment; filename=market-fresh.csv');
-            echo implode(',',self::HEADER) . "\n";
+            echo implode(',',array_merge(self::HEADER,['display_address'])) . "\n";
             exit;
         }
         if (!add_option('scgc_market_lock',time(),'',false)) {
@@ -230,6 +234,7 @@ final class SCGC_Market {
                     if ($mode === 'restore_day' && $exception === 'Cancelled') unset($stops[$key]['changes'][$data['original']]);
                 }
             } elseif ($mode === 'save') {
+                if (empty($data['custom_address'])) unset($data['display_address']);
                 $stop = self::stop($data);
                 $stop['groups'] = self::selections($data['groups'] ?? []);
                 if ($id) {
@@ -299,6 +304,7 @@ final class SCGC_Market {
             echo '<h2>Stop details</h2>';
             self::input('Stop name','name',$row['name'] ?? '');
             self::input('Street, city and state','address',$row['address'] ?? '');
+            SCG_Connect::address_description($row['display_address'] ?? '','');
             echo '<label class="scga-field"><span>Repeats every</span><select name="weekday">';
             foreach (self::DAYS as $day) printf('<option%s>%s</option>',($row['weekday'] ?? '') === $day?' selected':'',$day);
             echo '</select></label>';
@@ -332,7 +338,7 @@ final class SCGC_Market {
         foreach (array_combine(self::HEADER,['Community Center','123 Main St, Vero Beach, FL','Friday','09:00','10:00','2027-01-01']) as $key=>$value) {
             echo '<dt>' . esc_html($key) . '</dt><dd>' . esc_html($value) . '</dd>';
         }
-        echo '</dl><p class="scga-muted">This stop repeats every Friday from 9 to 10 AM. Only January 1 is cancelled.</p></aside></div>';
+        echo '<dt>display_address</dt><dd>Corner of Main St and Oak Ave</dd></dl><p class="scga-muted">Optional display text changes only the public address. Keep the street address for directions.</p><p class="scga-muted">This stop repeats every Friday from 9 to 10 AM. Only January 1 is cancelled.</p></aside></div>';
     }
 
     private static function preview($preview,$rows,$token) {
@@ -343,7 +349,7 @@ final class SCGC_Market {
         }
         $added = count(array_diff_key($preview['rows'],$rows));
         $updated = count(array_intersect_key($preview['rows'],$rows));
-        echo '<div class="scga-heading"><div><h1>Review weekly stops</h1><p>' . (int)$added . ' new stops · ' . (int)$updated . ' existing stops with added cancellations · ' . (int)$preview['skipped'] . ' unchanged or repeated rows</p></div>';
+        echo '<div class="scga-heading"><div><h1>Review weekly stops</h1><p>' . (int)$added . ' new stops · ' . (int)$updated . ' existing stops to update · ' . (int)$preview['skipped'] . ' unchanged or repeated rows</p></div>';
         self::link('Choose another CSV',['screen'=>'import']);
         echo '</div>';
         if (!$preview['rows']) {
@@ -353,7 +359,7 @@ final class SCGC_Market {
         echo '<section class="scga-panel scga-records"><div class="scga-table-scroll"><table class="scga-table"><thead><tr><th>Weekly stop</th><th>Day</th><th>Time</th><th>Cancelled dates</th><th>Change</th></tr></thead><tbody>';
         foreach ($preview['rows'] as $id=>$row) {
             $dates = array_diff_key($row['changes'],$rows[$id]['changes'] ?? []);
-            printf('<tr><td><strong>%s</strong><span class="scga-subline">%s</span></td><td>%s</td><td>%s</td><td>%s</td><td><span class="scga-badge scga-good">%s</span></td></tr>', esc_html($row['name']),esc_html($row['address']),esc_html($row['weekday']),esc_html($row['start'].' – '.$row['end']),esc_html(implode(', ',array_keys($dates)) ?: '—'),isset($rows[$id])?'Add cancellation':'New stop');
+            printf('<tr><td><strong>%s</strong><span class="scga-subline">%s</span></td><td>%s</td><td>%s</td><td>%s</td><td><span class="scga-badge scga-good">%s</span></td></tr>', esc_html($row['name']),esc_html($row['address'] . (!empty($row['display_address'])?' · Display: '.$row['display_address']:'')),esc_html($row['weekday']),esc_html($row['start'].' – '.$row['end']),esc_html(implode(', ',array_keys($dates)) ?: '—'),isset($rows[$id])?'Update stop':'New stop');
         }
         echo '</tbody></table></div><div class="scga-filters">';
         self::form();
@@ -495,7 +501,7 @@ final class SCGC_Market {
         $stops = [];
         foreach ($schedule as $row) {
             // Publish only the fields needed to expand the weekly schedule.
-            $stop = array_intersect_key($row,array_flip(['name','address','start','end','changes','groups']));
+            $stop = array_intersect_key($row,array_flip(['name','address','display_address','start','end','changes','groups']));
             $stop['day'] = self::order($row)[0];
             $stops[] = $stop;
         }
@@ -523,7 +529,7 @@ final class SCGC_Market {
             $link = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode($visit['address']);
             printf('<p>%s · <a href="%s">%s</a> · <a href="%s">%s</a> %s</p>',
                 esc_html($visit['date'].' · '.$visit['start'].' – '.$visit['end']),esc_url($link),esc_html($visit['name']),
-                esc_url($link),esc_html($visit['address']),esc_html($visit['status']));
+                esc_url($link),esc_html($visit['display_address'] ?? $visit['address']),esc_html($visit['status']));
         }
         echo '</noscript></div>';
     }
