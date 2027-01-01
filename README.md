@@ -1,4 +1,4 @@
-# Connect 0.7.4
+# Connect 0.7.5
 
 Connect manages partner agencies and mobile food distributions in WordPress. Each partner has its own address. Open Distributions → Distribution locations to manage reusable stops. Existing distribution links remain valid.
 

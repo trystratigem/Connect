@@ -4,8 +4,8 @@
     --green:#08654c;
     --line:#d5e1e3;
     --muted:#455f6e;
-    --rail:clamp(320px,28%,404px);
-    --height:clamp(640px,78vh,850px);
+    --rail:clamp(370px,40%,570px);
+    --height:clamp(760px,88vh,1040px);
     color:var(--navy);
     background:white;
     display:block;
@@ -108,7 +108,7 @@
 .scgc-connect[data-format=sidebar] .scgc-options {padding:12px 10px;margin-top:10px;gap:9px}
 .scgc-connect[data-format=sidebar] .scgc-options :is(.scgc-days,.scgc-choices) label {min-height:28px}
 .scgc-connect[data-format=sidebar] .scgc-toolbar {padding:16px}
-.scgc-connect[data-format=top] .scgc-layout {height:clamp(485px,62vh,755px);border-top:1px solid var(--line)}
+.scgc-connect[data-format=top] .scgc-layout {height:clamp(630px,76vh,940px);border-top:1px solid var(--line)}
 .scgc-connect[data-format=stacked] .scgc-panel>.scgc-map-column {height:clamp(310px,49vh,540px);border-block:1px solid var(--line)}
 .scgc-connect :is(.scgc-list-only,.scgc-panel:has(.scgc-scheduling)) .scgc-layout,
 .scgc-connect:is([data-format=stacked],[data-format=list]) .scgc-layout {height:auto;display:block}
@@ -238,3 +238,11 @@
 @media (pointer:coarse) {
     .scgc-connect .scgc-card button.scgc-info {height:36px;width:36px;cursor:pointer}
 }
+
+
+.scgc-connect[data-format=stacked] .scgc-panel .scgc-list {
+    display:block;
+    background:white;
+}
+.scgc-connect[data-format=stacked] .scgc-list > .scgc-card {width:100%;max-width:none}
+.scgc-connect .scgc-popup .scgc-show-map {display:none!important}

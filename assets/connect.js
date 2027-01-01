@@ -22,6 +22,7 @@
                     }
                     item.append(copy);
                 }
+                item.querySelectorAll('.scgc-show-map').forEach(control => control.remove());
                 content.append(item);
             });
             popup?.remove();
@@ -149,6 +150,7 @@
                             card.classList.add('scgc-highlight');
                             if (card.offsetWidth) card.scrollIntoView({block:'nearest'});
                         };
+                        button.addEventListener('mouseenter', () => details(group,point));
                         button.addEventListener('click',reveal);
                         markers.push(marker);
                         bounds.extend(point);
