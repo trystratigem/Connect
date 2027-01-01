@@ -313,3 +313,21 @@ document.querySelectorAll('.scga-settings').forEach(form => {
         });
     });
 });
+
+document.addEventListener('input', event => {
+    if (!event.target.matches('[data-stop-search]')) return;
+    const schedule = event.target.closest('.scga-market');
+    const query = event.target.value.toLocaleLowerCase().trim();
+    let count = 0;
+    schedule.querySelectorAll('.scga-stop-day').forEach(day => {
+        let matches = 0;
+        day.querySelectorAll('[data-stop-row]').forEach(row => {
+            row.hidden = !row.cells[0].textContent.toLocaleLowerCase().includes(query);
+            if (!row.hidden) matches++;
+        });
+        day.hidden = !matches;
+        day.querySelector('.scga-filters form')?.toggleAttribute('hidden', Boolean(query));
+        count += matches;
+    });
+    schedule.querySelector('[data-stop-empty]').hidden = count !== 0;
+});

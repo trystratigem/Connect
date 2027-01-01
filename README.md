@@ -1,4 +1,4 @@
-# Connect 0.8.0
+# Connect 0.8.1
 
 Connect publishes a **Find Food** page with `[connect_unified_top]` on activation or the first administrator visit after updating. It reuses existing pages containing that shortcode and respects later edits or deletion.
 
@@ -52,7 +52,7 @@ Protect the testing branch and restrict write access, since its versioned code i
 
 ### Weekly market
 
-Use Connect → Market Fresh on the Move to add weekly stops or import a stops CSV. Importing makes the schedule public immediately. Set the WordPress time zone to the local city before entering times. In the weekly editor, cancel or move one visit, restore its regular time, or cancel an entire regular day. The finder shows upcoming dates through the next three calendar weeks. Use [connect_market] for a dedicated finder. Combined finders include the program as their third tab.
+Use Connect → Market Fresh on the Move to add weekly stops or import a stops CSV. Review the preview, then publish to make new stops public. Set the WordPress time zone to the local city before entering times. In the weekly editor, cancel or move one visit, restore its regular time, or cancel an entire regular day. The finder shows upcoming dates through the next three calendar weeks. Use [connect_market] for a dedicated finder. Combined finders include the program as their third tab.
 
 ### Custom filters
 

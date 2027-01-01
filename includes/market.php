@@ -102,18 +102,36 @@ final class SCGC_Market {
         return $stop;
     }
 
+    private static function identity($stop) {
+        return strtolower(implode('|',[$stop['name'],$stop['address'],$stop['weekday'],$stop['start']]));
+    }
+
+    private static function preview_key($token) {
+        return 'scgc_market_' . get_current_user_id() . '_' . $token;
+    }
+
     public static function import($stream,$stops) {
+        $known = [];
+        foreach ($stops as $key=>$saved) $known[self::identity($saved)] = $key;
         $header = fgetcsv($stream,0,',','"','');
         if (!$header) throw new InvalidArgumentException('Empty file.');
         $header[0] = preg_replace('/^\xEF\xBB\xBF/','',$header[0]);
-        if ($header !== self::HEADER) throw new InvalidArgumentException('Use the Market Fresh CSV template.');
+        $header = array_map('trim',$header);
+        if ($header !== self::HEADER) throw new InvalidArgumentException('Check the first row. Expected: ' . implode(', ',self::HEADER) . '.');
         $line = 1;
         while (($row = fgetcsv($stream,0,',','"','')) !== false) {
             $line++;
             if ($row === [null]) continue;
             if (count($row) !== count($header)) throw new InvalidArgumentException("Check the columns on row $line.");
-            $stop = self::stop(array_combine($header,$row));
-            $id = substr(md5(strtolower($stop['name'].'|'.$stop['address'].'|'.$stop['weekday'].'|'.$stop['start'])),0,16);
+            try {
+                $stop = self::stop(array_combine($header,$row));
+            } catch (InvalidArgumentException $error) {
+                throw new InvalidArgumentException("Row $line: " . $error->getMessage());
+            }
+            $identity = self::identity($stop);
+            $id = $known[$identity] ?? substr(md5($identity),0,16);
+            if (!isset($known[$identity]) && isset($stops[$id])) $id = wp_generate_uuid4();
+            $known[$identity] = $id;
             if (isset($stops[$id])) {
                 $stops[$id]['changes'] += $stop['changes'];
             } else $stops[$id] = $stop;
@@ -139,6 +157,8 @@ final class SCGC_Market {
         $data = wp_unslash($_POST);
         $mode = $data['mode'] ?? '';
         $id = sanitize_key($data['stop'] ?? '');
+        $week = $data['week'] ?? '';
+        $return = self::date_ok($week) ? ['week'=>$week] : [];
         if ($mode === 'template') {
             header('Content-Type: text/csv');
             header('Content-Disposition: attachment; filename=market-fresh.csv');
@@ -151,14 +171,35 @@ final class SCGC_Market {
         }
         try {
             $stops = get_option(self::OPTION,[]);
-            if ($data['revision'] !== md5(serialize($stops))) throw new InvalidArgumentException('Schedule changed. Reload before saving.');
+            if (!in_array($mode,['upload','publish','cancel_day','restore_day','save','remove','move','cancel','restore'],true)) throw new InvalidArgumentException('Choose a schedule action.');
+            if (!$id && in_array($mode,['cancel','move','restore','remove'],true)) throw new InvalidArgumentException('Select a stop.');
+            if ($id && !isset($stops[$id])) throw new InvalidArgumentException('Stop no longer available.');
+            if (($data['revision'] ?? '') !== md5(serialize($stops))) throw new InvalidArgumentException('Schedule changed. Reload before saving.');
             if ($mode === 'upload') {
                 $file = $_FILES['schedule'] ?? [];
                 if (($file['error'] ?? 1) || $file['size'] > 1000000 || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException('Choose a CSV up to 1 MB.');
                 $stream = fopen($file['tmp_name'],'r');
                 if (!$stream) throw new InvalidArgumentException('Could not read the CSV.');
-                $stops = self::import($stream,$stops);
+                $count = 0;
+                while (($record = fgetcsv($stream,0,',','"','')) !== false) {
+                    if ($record !== [null]) $count++;
+                }
+                rewind($stream);
+                $candidate = self::import($stream,$stops);
                 fclose($stream);
+                if ($count < 2) throw new InvalidArgumentException('The CSV has no stops. Add a row below the headings.');
+                $changes = array_filter($candidate,static fn($row,$id)=> !isset($stops[$id]) || $stops[$id] !== $row, ARRAY_FILTER_USE_BOTH);
+                $token = wp_generate_uuid4();
+                $preview = ['rows'=>$changes,'revision'=>$data['revision'],'skipped'=>$count-1-count($changes)];
+                if (!set_transient(self::preview_key($token),$preview,1800)) throw new InvalidArgumentException('Could not prepare preview. Please try again.');
+                delete_option('scgc_market_lock');
+                wp_safe_redirect(self::url(['screen'=>'preview','preview'=>$token]+$return));
+                exit;
+            } elseif ($mode === 'publish') {
+                $key = self::preview_key(sanitize_key($data['preview'] ?? ''));
+                $preview = get_transient($key);
+                if (!$preview || $preview['revision'] !== $data['revision']) throw new InvalidArgumentException('Upload the CSV again for a fresh preview.');
+                $stops = array_replace($stops,$preview['rows']);
             } elseif (in_array($mode,['cancel_day','restore_day'],true)) {
                 if (!self::date_ok($data['original'])) throw new InvalidArgumentException('Choose a valid date.');
                 $day = (new DateTimeImmutable($data['original']))->format('l');
@@ -176,83 +217,217 @@ final class SCGC_Market {
                         max($date,$change['date'] ?? '') >= current_datetime()->format('Y-m-d'),ARRAY_FILTER_USE_BOTH);
                     if ($stop['weekday'] !== $stops[$id]['weekday'] && $stop['changes']) throw new InvalidArgumentException('Restore exceptions before changing the weekly day.');
                 }
+                foreach ($stops as $other=>$existing) {
+                    if ((string)$other !== $id && self::identity($existing) === self::identity($stop)) throw new InvalidArgumentException('This weekly stop already exists. Edit the existing stop to change it.');
+                }
                 $stops[$id ?: wp_generate_uuid4()] = $stop;
             } elseif ($mode === 'remove') unset($stops[$id]);
             elseif (isset($stops[$id])) $stops[$id] = self::change($stops[$id],$data);
             if (!update_option(self::OPTION,$stops,false) && get_option(self::OPTION,[]) !== $stops) throw new InvalidArgumentException('Could not save schedule.');
         } catch (InvalidArgumentException $error) {
             delete_option('scgc_market_lock');
+            if (in_array($mode,['upload','publish'],true)) {
+                wp_safe_redirect(self::url(['screen'=>'import','problem'=>$error->getMessage()]+$return));
+                exit;
+            }
             wp_die(esc_html($error->getMessage()),'', ['back_link'=>true]);
         }
         delete_option('scgc_market_lock');
-        wp_safe_redirect(admin_url('admin.php?page=scgc-market&saved=1'));
+        if ($mode === 'publish') delete_transient($key);
+        if ($mode === 'move') $return['week'] = $data['date'];
+        if ($mode === 'restore') $return['week'] = $data['original'];
+        if ($mode === 'publish' && $preview['rows']) {
+            $today = current_datetime();
+            $next = array_map(static fn($row)=>$today->modify('this '.$row['weekday'])->format('Y-m-d'),$preview['rows']);
+            $return['week'] = min($next);
+        }
+        wp_safe_redirect(self::url(['saved'=>1]+$return));
         exit;
     }
 
-    private static function form($id='') {
-        printf('<form class="scgc-week" method="post" enctype="multipart/form-data" action="%s"><input type="hidden" name="action" value="scgc_market"><input type="hidden" name="stop" value="%s"><input type="hidden" name="revision" value="%s">',esc_url(admin_url('admin-post.php')),esc_attr($id),md5(serialize(get_option(self::OPTION,[]))));
-        wp_nonce_field('scgc_market');
+    private static function url($params=[]) {
+        return admin_url('admin.php?page=scgc-market' . ($params ? '&' . http_build_query($params) : ''));
     }
 
-    private static function editor($id,$row) {
-        self::form($id);
-        foreach (['name'=>'Stop name','address'=>'Street, city and state','start'=>'Opens','end'=>'Closes'] as $field=>$label) {
-            printf('<label class="scga-field">%s<input type="%s" name="%s" value="%s" required></label>', $label,in_array($field,['start','end'])?'time':'text',$field,esc_attr($row[$field] ?? ''));
-        }
-        echo '<label class="scga-field">Every<select name="weekday">';
-        foreach (self::DAYS as $day) printf('<option%s>%s</option>',($row['weekday'] ?? '') === $day?' selected':'',$day);
-        echo '</select></label>';
-        self::fields($row['groups'] ?? []);
-        echo '<button class="scga-button scga-primary" name="mode" value="save">Save weekly stop</button>';
-        if ($id) echo '<button class="scga-button" name="mode" value="remove" formnovalidate data-confirm="Remove this stop and its weekly schedule?">Remove stop</button>';
-        echo '</form>';
+    private static function form($id='', $class='scga-actions') {
+        printf('<form class="%s" method="post" enctype="multipart/form-data" action="%s"><input type="hidden" name="action" value="scgc_market"><input type="hidden" name="stop" value="%s"><input type="hidden" name="week" value="%s"><input type="hidden" name="revision" value="%s">', esc_attr($class),esc_url(admin_url('admin-post.php')),esc_attr($id),esc_attr(self::$week),self::$revision);
+        wp_nonce_field('scgc_market', '_wpnonce', false);
     }
+
+    private static function link($label,$params=[],$primary=false) {
+        printf('<a class="scga-button%s" href="%s">%s</a>', $primary?' scga-primary':'',esc_url(self::url($params+['week'=>self::$week])),esc_html($label));
+    }
+
+    private static function input($label,$key,$value,$type='text') {
+        printf('<label class="scga-field"><span>%s</span><input required type="%s" name="%s" value="%s"></label>',esc_html($label),$type,$key,esc_attr($value));
+    }
+
+    private static function editor($id,$row,$original) {
+        $single = (bool)$original;
+        $title = $single ? 'Reschedule one visit' : ($id ? 'Edit weekly stop' : 'Add weekly stop');
+        echo '<div class="scga-heading"><div><h1>' . esc_html($title) . '</h1><p class="scga-muted">' . ($single ? 'Only this visit will move. The weekly schedule stays in place.' : 'Use local time. Stops repeat every week until removed.') . '</p></div>';
+        self::link('Back to schedule');
+        echo '</div>';
+        self::form($id,'scga-editor');
+        echo '<div class="scga-editor-main"><section class="scga-panel">';
+        if ($single) {
+            $change = $row['changes'][$original] ?? [];
+            echo '<h2>' . esc_html($row['name']) . '</h2><p>' . esc_html($row['address']) . '</p>';
+            printf('<input type="hidden" name="original" value="%s"><p>Regular visit · %s</p>',esc_attr($original),esc_html($original.' · '.$row['start'].' – '.$row['end']));
+            self::input('New visit date','date',$change['date'] ?? $original,'date');
+        } else {
+            echo '<h2>Stop details</h2>';
+            self::input('Stop name','name',$row['name'] ?? '');
+            self::input('Street, city and state','address',$row['address'] ?? '');
+            echo '<label class="scga-field"><span>Repeats every</span><select name="weekday">';
+            foreach (self::DAYS as $day) printf('<option%s>%s</option>',($row['weekday'] ?? '') === $day?' selected':'',$day);
+            echo '</select></label>';
+        }
+        echo '<div class="scga-field-grid">';
+        self::input('Start time','start',$change['start'] ?? $row['start'] ?? '09:00','time');
+        self::input('End time','end',$change['end'] ?? $row['end'] ?? '10:00','time');
+        echo '</div></section>';
+        if (!$single && self::groups()) {
+            echo '<section class="scga-panel"><h2>Filters</h2>';
+            self::fields($row['groups'] ?? []);
+            echo '</section>';
+        }
+        echo '</div><aside class="scga-editor-side"><section class="scga-panel"><h2>' . ($single?'This visit':'Weekly schedule') . '</h2><p class="scga-muted">Changes appear in the public finder when you save.</p><div class="scga-actions">';
+        echo '<button class="scga-button scga-primary" name="mode" value="' . ($single?'move':'save') . '">' . ($single?'Reschedule visit':'Save weekly stop') . '</button>';
+        self::link('Back');
+        echo '</div>';
+        if ($id && !$single) echo '<hr><button class="scga-button" name="mode" value="remove" formnovalidate data-confirm="Remove this stop from every week?">Remove weekly stop</button>';
+        echo '</section></aside></form>';
+    }
+
+    private static function upload() {
+        echo '<div class="scga-heading"><div><h1>Import weekly stops</h1><p class="scga-muted">One row per weekly stop. You’ll review the schedule before publishing.</p></div>';
+        self::link('Back to schedule');
+        echo '</div><div class="scga-editor"><div class="scga-editor-main"><section class="scga-panel"><h2>1. Prepare your CSV</h2><p>Use the template or the completed stops file. Keep the header row and leave the cancellation date blank for a normal week.</p>';
+        self::form();
+        echo '<button class="scga-button" name="mode" value="template">Download CSV template</button></form></section><section class="scga-panel"><h2>2. Select a file</h2>';
+        self::form('','scga-upload-market');
+        echo '<label class="scga-field"><span>Weekly stops CSV · up to 1 MB</span><input type="file" name="schedule" required accept=".csv,text/csv"></label><button class="scga-button scga-primary" name="mode" value="upload">Preview stops</button></form></section></div>';
+        echo '<aside class="scga-panel"><h2>Example row</h2><dl class="scga-example">';
+        foreach (array_combine(self::HEADER,['Community Center','123 Main St, Vero Beach, FL','Friday','09:00','10:00','2027-01-01']) as $key=>$value) {
+            echo '<dt>' . esc_html($key) . '</dt><dd>' . esc_html($value) . '</dd>';
+        }
+        echo '</dl><p class="scga-muted">This stop repeats every Friday from 9 to 10 AM. Only January 1 is cancelled.</p></aside></div>';
+    }
+
+    private static function preview($preview,$rows,$token) {
+        if (!$preview || $preview['revision'] !== self::$revision) {
+            echo '<p class="scga-notice scga-error">The preview expired or the schedule changed. Select your file again.</p>';
+            self::upload();
+            return;
+        }
+        $added = count(array_diff_key($preview['rows'],$rows));
+        $updated = count(array_intersect_key($preview['rows'],$rows));
+        echo '<div class="scga-heading"><div><h1>Review weekly stops</h1><p>' . (int)$added . ' new stops · ' . (int)$updated . ' existing stops with added cancellations · ' . (int)$preview['skipped'] . ' unchanged or repeated rows</p></div>';
+        self::link('Choose another CSV',['screen'=>'import']);
+        echo '</div>';
+        if (!$preview['rows']) {
+            echo '<p class="scga-notice">No changes to publish. Matching stops are already scheduled.</p>';
+            return;
+        }
+        echo '<section class="scga-panel scga-records"><div class="scga-table-scroll"><table class="scga-table"><thead><tr><th>Weekly stop</th><th>Day</th><th>Time</th><th>Cancelled dates</th><th>Change</th></tr></thead><tbody>';
+        foreach ($preview['rows'] as $id=>$row) {
+            $dates = array_diff_key($row['changes'],$rows[$id]['changes'] ?? []);
+            printf('<tr><td><strong>%s</strong><span class="scga-subline">%s</span></td><td>%s</td><td>%s</td><td>%s</td><td><span class="scga-badge scga-good">%s</span></td></tr>', esc_html($row['name']),esc_html($row['address']),esc_html($row['weekday']),esc_html($row['start'].' – '.$row['end']),esc_html(implode(', ',array_keys($dates)) ?: '—'),isset($rows[$id])?'Add cancellation':'New stop');
+        }
+        echo '</tbody></table></div><div class="scga-filters">';
+        self::form();
+        echo '<input type="hidden" name="preview" value="' . esc_attr($token) . '"><button class="scga-button scga-primary" name="mode" value="publish">Publish schedule</button>';
+        self::link('Discard preview');
+        echo '</form><span class="scga-record-count">Only the changes shown here will go live.</span></div></section>';
+    }
+
+    private static $week;
+    private static $revision;
 
     public static function page() {
-        echo '<h1>Market Fresh on the Move</h1><p>Stops repeat weekly in the WordPress time zone. A date change affects only one visit. The finder shows this week and the next three weeks.</p>';
-        if (isset($_GET['saved'])) echo '<p role="status">Schedule saved.</p>';
-        echo '<section class="scga-panel"><h2>Import weekly stops</h2>';
-        self::form();
-        echo '<button class="scga-button" name="mode" value="template" formnovalidate>Download blank CSV</button><input type="file" accept=".csv" name="schedule" required><button class="scga-button" name="mode" value="upload">Import CSV</button></form><p>Use English weekdays, 24-hour times and optional YYYY-MM-DD cancellations. Matching name, address, weekday and start time keeps the existing stop.</p></section>';
-        echo '<details class="scga-panel"><summary>Add weekly stop</summary>';
-        self::editor('',[]);
-        echo '</details>';
         $rows = get_option(self::OPTION,[]);
-        if ($rows) {
-            echo '<section class="scga-panel"><h2>Change a day</h2><p>Cancel or restore regular stops for one date. Rescheduled visits keep their separate dates.</p>';
-            self::form();
-            echo '<label class="scga-field">Date<input type="date" name="original" required></label><button class="scga-button" name="mode" value="cancel_day" data-confirm="Cancel all regular stops on this date?">Cancel day</button><button class="scga-button" name="mode" value="restore_day">Restore day</button></form></section>';
-        }
-        uasort($rows,static fn($a,$b)=>self::order($a)<=>self::order($b));
+        self::$revision = md5(serialize($rows));
         $today = current_datetime()->setTime(0,0);
-        $last = '';
-        foreach ($rows as $id=>$row) {
-            if ($last !== $row['weekday']) echo '<h2>' . esc_html($row['weekday']) . '</h2>';
-            $last = $row['weekday'];
-            echo '<section class="scga-panel"><h3>' . esc_html($row['start'].' – '.$row['end'].' · '.$row['name']) . '</h3><p>' . esc_html($row['address']) . '</p>';
-            self::form($id);
-            echo '<label class="scga-field">Visit<select name="original">';
-            $next = $today->modify('this ' . $last);
-            if ($next < $today) $next = $next->modify('+7 days');
-            $dates = array_keys($row['changes']);
-            for ($i=0;$i<16;$i++) $dates[] = $next->modify("+$i weeks")->format('Y-m-d');
-            sort($dates);
-            foreach (array_unique($dates) as $date) {
-                $change = $row['changes'][$date] ?? [];
-                if ($date < $today->format('Y-m-d') && ($change['date'] ?? '') < $today->format('Y-m-d')) continue;
-                printf('<option value="%s">%s</option>',esc_attr($date),esc_html($date . ' ' . ($change['status'] ?? '') . ' ' . ($change['date'] ?? '') . ' ' . ($change['start'] ?? '')));
-            }
-            echo '</select></label><button class="scga-button" name="mode" value="cancel">Cancel visit</button><button class="scga-button" name="mode" value="restore">Restore visit</button></form>';
-            echo '<details><summary>Reschedule one visit</summary>';
-            self::form($id);
-            echo '<label class="scga-field">Original visit<select name="original">';
-            foreach (array_unique($dates) as $date) printf('<option%s>%s</option>',$date===$next->format('Y-m-d')?' selected':'',esc_html($date));
-            echo '</select></label><label class="scga-field">New date<input type="date" name="date" required></label>';
-            foreach (['start','end'] as $field) printf('<label class="scga-field">%s<input type="time" name="%s" value="%s" required></label>', ucfirst($field),$field,esc_attr($row[$field]));
-            echo '<button class="scga-button" name="mode" value="move">Reschedule</button></form></details><details><summary>Edit weekly stop</summary>';
-            self::editor($id,$row);
-            echo '</details></section>';
+        $date = $_GET['week'] ?? '';
+        $start = is_string($date) && self::date_ok($date) ? new DateTimeImmutable($date,wp_timezone()) : $today;
+        $monday = $start->modify('monday this week');
+        self::$week = $monday->format('Y-m-d');
+        $screen = $_GET['screen'] ?? '';
+        $id = $_GET['stop'] ?? '';
+        if (isset($_GET['saved'])) echo '<p class="scga-notice" role="status">Schedule saved.</p>';
+        if (isset($_GET['problem']) && is_string($_GET['problem'])) echo '<p class="scga-notice scga-error" role="alert">' . esc_html(sanitize_text_field(wp_unslash($_GET['problem']))) . '</p>';
+        if ($screen === 'import') return self::upload();
+        if ($screen === 'preview') {
+            $token = sanitize_key($_GET['preview'] ?? '');
+            return self::preview(get_transient(self::preview_key($token)),$rows,$token);
         }
+        if ($screen === 'new') return self::editor('',[],'');
+        if (is_string($id) && isset($rows[$id]) && in_array($screen,['edit','move'],true)) {
+            $original = $_GET['original'] ?? '';
+            if ($screen === 'edit') return self::editor($id,$rows[$id],'');
+            if (is_string($original) && self::date_ok($original)) return self::editor($id,$rows[$id],$original);
+        }
+        echo '<div class="scga-heading"><div><h1>Market Fresh on the Move</h1><p class="scga-muted">Manage one week at a time. Edit a stop to change its recurring schedule.</p></div><div class="scga-actions">';
+        self::link('Import CSV',['screen'=>'import']);
+        self::link('＋ Add weekly stop',['screen'=>'new'],true);
+        echo '</div></div>';
+        if (!$rows) {
+            echo '<section class="scga-panel"><h2>No weekly stops yet</h2><p>Add your first stop or import a CSV. Each stop will repeat on its assigned weekday.</p></section>';
+            return;
+        }
+        echo '<h2 class="scga-week-heading">' . esc_html($monday->format('M j').' – '.$monday->modify('+6 days')->format('M j, Y')) . '</h2>';
+        echo '<section class="scga-panel scga-records scga-market"><div class="scga-filters"><div class="scga-actions">';
+        self::link('← Previous',['week'=>$monday->modify('-7 days')->format('Y-m-d')]);
+        self::link('This week', ['week'=>$today->modify('monday this week')->format('Y-m-d')]);
+        self::link('Next →',['week'=>$monday->modify('+7 days')->format('Y-m-d')]);
+        echo '</div><form class="scga-actions" method="get" action="' . esc_url(admin_url('admin.php')) . '"><input type="hidden" name="page" value="scgc-market">';
+        echo '<label>Jump to date <input type="date" required name="week" value="' . esc_attr(self::$week) . '"></label><button class="scga-button">Go</button></form>';
+        echo '<label class="scga-record-count">Find a stop <input type="search" placeholder="Name or address" data-stop-search></label></div>';
+        $days = [];
+        foreach ($rows as $key=>$row) {
+            $original = $monday->modify('+' . self::order($row)[0] . ' days')->format('Y-m-d');
+            $dates = [$original];
+            foreach ($row['changes'] as $source=>$change) {
+                if (isset($change['date']) && $change['date'] >= self::$week && $change['date'] <= $monday->modify('+6 days')->format('Y-m-d')) $dates[] = $source;
+            }
+            foreach (array_unique($dates) as $source) {
+                $change = $row['changes'][$source] ?? [];
+                $visit = $change + ['date'=>$source,'status'=>'Scheduled'] + $row;
+                $days[$visit['date']][] = [$key,$source,$visit];
+            }
+        }
+        ksort($days);
+        foreach ($days as $day=>$entries) {
+            usort($entries,static fn($a,$b)=>$a[2]['start']<=>$b[2]['start']);
+            $stamp = new DateTimeImmutable($day,wp_timezone());
+            $regular = array_filter($entries,static fn($entry)=>$entry[2]['status']!=='Rescheduled');
+            echo '<div class="scga-stop-day"><div class="scga-filters"><h2>' . esc_html($stamp->format('l, M j')) . '</h2><span class="scga-muted">' . count($entries) . ' stops</span>';
+            if ($regular) {
+                self::form();
+                echo '<input type="hidden" name="original" value="' . esc_attr($day) . '">';
+                $active = array_filter($regular,static fn($entry)=>$entry[2]['status']==='Scheduled');
+                if ($active) echo '<button class="scga-button" name="mode" value="cancel_day" data-confirm="Cancel all regular visits on this date?">Cancel day</button>';
+                if (count($active)<count($regular)) echo '<button class="scga-button" name="mode" value="restore_day">Restore day</button>';
+                echo '</form>';
+            }
+            echo '</div><div class="scga-table-scroll"><table class="scga-table"><thead><tr><th>Stop</th><th>Time</th><th>Status</th><th class="scga-row-action">Actions</th></tr></thead><tbody>';
+            foreach ($entries as [$key,$source,$visit]) {
+                $changed = $visit['status'] !== 'Scheduled';
+                printf('<tr data-stop-row><td><strong>%s</strong><span class="scga-subline">%s</span></td><td>%s</td><td><span class="scga-badge %s" data-state="%5$s">%s</span>',esc_html($visit['name']),esc_html($visit['address']),esc_html($visit['start'].' – '.$visit['end']),$changed?'':'scga-good',esc_html($visit['status']));
+                if ($visit['status']==='Rescheduled') echo '<span class="scga-subline">From ' . esc_html($source) . '</span>';
+                echo '</td><td class="scga-row-action">';
+                self::form($key);
+                echo '<input type="hidden" name="original" value="' . esc_attr($source) . '">';
+                self::link('Edit weekly',['screen'=>'edit','stop'=>$key]);
+                self::link('Reschedule',['screen'=>'move','stop'=>$key,'original'=>$source]);
+                if ($changed) echo '<button class="scga-button" name="mode" value="restore">Restore visit</button>';
+                else echo '<button class="scga-button" name="mode" value="cancel">Cancel visit</button>';
+                echo '</form></td></tr>';
+            }
+            echo '</tbody></table></div></div>';
+        }
+        echo '<p class="scga-filters" data-stop-empty hidden>No stops match your search.</p></section>';
     }
 
     private static function order($row) {
@@ -297,7 +472,7 @@ final class SCGC_Market {
             $url = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode($row['address']);
             if (!$cancel) echo '<a class="scgc-address" target="_blank" rel="noopener" href="' . esc_url($url) . '">' . esc_html($row['address']) . '</a>';
             else echo '<p>' . esc_html($row['address']) . '</p>';
-            if (!$cancel && $format !== 'list') echo '<button type="button" class="scgc-show-map" hidden>Show on map</button>';
+            if (!$cancel && $format !== 'list') echo '<div class="scgc-card-footer"><button type="button" class="scgc-show-map" hidden>Show on map</button></div>';
             echo '</article>';
         }
         return count($visits);

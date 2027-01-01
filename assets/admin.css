@@ -251,8 +251,42 @@ body.connect-screen .scga-main .scga-editor .scga-editor-side .scga-publish-bar 
     outline:none;
 }
 
-.scgc-admin .scgc-week {display:flex;align-items:end;gap:14px;flex-wrap:wrap;padding:14px 0}
-.scgc-admin .scgc-week label {margin:0;min-width:0;max-width:100%}
-.scgc-admin .scgc-week input {max-width:100%}
-.scgc-admin .scgc-week .scga-field:has(input[type=text]) {flex:1 1 260px}
 .scgc-admin .scga-panel summary {cursor:pointer;color:#075749;font-weight:640;padding:10px 0}
+
+.scgc-admin .scga-market>.scga-filters {background:#fff;gap:18px}
+.scgc-admin .scga-market .scga-stop-day>.scga-filters {background:#e9f3ee;border-top:1px solid var(--scga-border);padding:13px 16px}
+.scgc-admin .scga-market .scga-stop-day h2 {margin:0;font-size:16px;color:var(--scga-dark)}
+.scgc-admin .scga-stop-day .scga-filters form {margin-left:auto}
+.scgc-admin .scga-market .scga-row-action .scga-actions {justify-content:end;gap:6px}
+.scgc-admin .scga-market .scga-row-action .scga-button {font-size:12px;padding:7px 10px}
+.scgc-admin .scga-market :is(td,th):nth-child(2) {white-space:nowrap;font-variant-numeric:tabular-nums}
+.scgc-admin .scga-market td:first-child {min-width:210px}
+.scgc-admin .scga-market :is([hidden],tr[hidden]) {display:none!important}
+.scgc-admin .scga-market button[value=cancel],.scgc-admin .scga-market button[value=cancel_day] {color:#9e352e}
+.scgc-admin .scga-market .scga-badge[data-state="Cancelled"] {color:#922c26;background:#fceae8}
+.scgc-admin .scga-market .scga-badge[data-state="Rescheduled"] {color:#815317;background:#fff2cf}
+.scgc-admin .scga-upload-market input[type=file] {width:100%;padding:20px;border:1px dashed #96b9ae;border-radius:10px;background:#f6fbf8}
+.scgc-admin .scga-upload-market input::file-selector-button {margin-right:12px;border:1px solid var(--scga-border);padding:8px 12px;background:white;color:var(--scga-dark);border-radius:7px;cursor:pointer}
+.scgc-admin .scga-upload-market button {margin-top:16px}
+.scgc-admin .scga-example {display:grid;grid-template-columns:auto 1fr;gap:12px 16px;overflow-wrap:anywhere}
+.scgc-admin .scga-example dt {color:var(--scga-muted);font-family:monospace}
+.scgc-admin .scga-example dd {margin:0}
+.scgc-admin .scga-editor .scga-panel+.scga-panel {margin-top:0}
+@media(max-width:782px) {
+    .scgc-admin .scga-market .scga-table {min-width:0}
+    .scgc-admin .scga-market :is(tbody,tr,td) {display:block}
+    .scgc-admin .scga-market thead {display:none}
+    .scgc-admin .scga-market tr {padding:14px 16px;border-top:1px solid var(--scga-border)}
+    .scgc-admin .scga-market td {border:0;padding:4px 0;white-space:normal}
+    .scgc-admin .scga-market .scga-row-action .scga-actions {justify-content:start}
+    .scgc-admin .scga-market .scga-row-action .scga-button {min-height:40px}
+}
+
+.scgc-admin .scga-week-heading {margin:0 0 12px;letter-spacing:-.02em}
+.scgc-admin .scga-market .scga-filters label {display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.scgc-admin .scga-market input[type=search] {width:210px;max-width:100%}
+.scgc-admin .scga-market .scga-filters form {margin-bottom:0}
+@media(max-width:782px) {
+    .scgc-admin .scga-market .scga-filters label {margin-left:0;width:100%}
+    .scgc-admin .scga-market .scga-record-count input {flex:1;min-width:120px}
+}

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.8.0
+ * Version: 0.8.1
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.8.0';
+    const VERSION = '0.8.1';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -558,14 +558,18 @@ final class SCG_Connect {
 
             $eligibility = self::meta($id, 'eligibility');
             if ($eligibility) self::line('Eligibility: ' . $eligibility);
-            echo '<div class="scgc-contact">';
-            self::line($services, 'scgc-services');
-            self::line(self::meta($id, 'phone'));
-            echo '</div>';
         }
         echo '<p class="scgc-distance" hidden></p>';
-        if ($event && ($place || $address)) echo '<a class="scgc-directions" href="' . esc_url($url) . '" target="_blank" rel="noopener noreferrer">Get directions</a>';
-        if ($can_map && $address) echo ' <button type="button" class="scgc-show-map" hidden>Show on map</button>';
+        echo '<div class="scgc-card-footer"><div class="scgc-contact">';
+        if ($event && ($place || $address)) {
+            echo '<a class="scgc-directions" href="' . esc_url($url) . '" target="_blank" rel="noopener noreferrer">Get directions</a>';
+        } elseif (!$event) {
+            self::line($services, 'scgc-services');
+            self::line(self::meta($id, 'phone'));
+        }
+        echo '</div>';
+        if ($can_map && $address) echo '<button type="button" class="scgc-show-map" hidden>Show on map</button>';
+        echo '</div>';
         echo '</article>';
     }
 

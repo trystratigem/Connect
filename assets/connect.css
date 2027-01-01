@@ -327,16 +327,42 @@
 .scgc-connect .scgc-actions button svg {width:19px;height:19px;display:inline-block;vertical-align:middle;margin-right:6px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 .scgc-connect .scgc-top .scgc-switch {flex-wrap:wrap;max-width:100%}
 .scgc-connect .scgc-top .scgc-switch button {white-space:normal;flex:1 1 auto;min-width:0}
-.scgc-connect .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) {
+/* Keep the map control in the same row as the contact details at every width. */
+.scgc-connect .scgc-list .scgc-card-footer {
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:12px;
+    min-width:0;
+}
+.scgc-connect .scgc-card-footer .scgc-contact {min-width:0;flex:1 1 auto}
+.scgc-connect .scgc-list .scgc-card-footer button.scgc-show-map {
+    flex:0 0 auto;
+    margin:0 0 0 auto;
+    min-height:44px;
+    padding:9px 12px;
+    max-width:45%;
+}
+.scgc-connect[data-format=stacked] .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) {
     display:grid;
     grid-template-columns:minmax(0,1fr) auto;
-    align-items:center;
-    column-gap:12px;
+    column-gap:18px;
 }
-.scgc-connect .scgc-list .scgc-card > :not(.scgc-contact,.scgc-show-map) {grid-column:1/-1}
-.scgc-connect .scgc-list .scgc-card .scgc-contact {grid-column:1;min-width:0}
-.scgc-connect .scgc-list .scgc-card button.scgc-show-map {grid-column:2;justify-self:end;margin:6px 0;min-height:44px;padding:9px 12px}
-.scgc-connect .scgc-list .scgc-card .scgc-directions {grid-column:1;justify-self:start}
+.scgc-connect[data-format=stacked] .scgc-list .scgc-card > :not(.scgc-card-footer) {grid-column:1}
+.scgc-connect[data-format=stacked] .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) .scgc-card-footer {display:contents}
+.scgc-connect[data-format=stacked] .scgc-list .scgc-card .scgc-contact {grid-column:1}
+.scgc-connect[data-format=stacked] .scgc-list .scgc-card button.scgc-show-map {
+    grid-column:2;
+    grid-row:1 / span 2;
+    align-self:center;
+    justify-self:end;
+    max-width:none;
+}
+.scgc-connect .scgc-toolbar :is(input[type=search],input[type=date],select),
+.scgc-connect .scgc-toolbar .scgc-actions button {
+    border-width:1.5px;
+    border-style:solid;
+}
 .scgc-connect .scgc-cancel {color:#a32132;background:#ffe9ed;border-radius:6px;padding:4px 8px;justify-self:start}
 .scgc-connect .scgc-map:fullscreen {width:100vw;height:100vh;background:white}
 .scgc-connect .scgc-map:fullscreen .mapboxgl-popup {display:none}
@@ -357,8 +383,6 @@
     .scgc-connect .scgc-panel .scgc-toolbar .scgc-actions button {min-width:0;padding-inline:6px}
 }
 @container food-finder (max-width:325px) {
-    .scgc-connect .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) {display:block}
-    .scgc-connect .scgc-list .scgc-card button.scgc-show-map {display:block;margin-left:auto}
     .scgc-connect .scgc-top .scgc-switch {display:flex;flex-direction:column}
 }
 .scgc-connect dialog.scgc-map-dialog[open] {
@@ -377,3 +401,10 @@
 .scgc-connect .scgc-list .scgc-card .scgc-contact:empty {display:none}
 .scgc-connect .scgc-list .scgc-card .scgc-show-map {white-space:normal}
 .scgc-connect .scgc-map .mapboxgl-ctrl-fullscreen,.scgc-connect .scgc-map .mapboxgl-ctrl-shrink {width:44px;height:44px}
+
+@container food-finder (max-width:540px) {
+    .scgc-connect[data-format=stacked] .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) {display:block}
+    .scgc-connect[data-format=stacked] .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) .scgc-card-footer {display:flex}
+    .scgc-connect[data-format=stacked] .scgc-list .scgc-card button.scgc-show-map {max-width:45%}
+    .scgc-connect .scgc-list .scgc-card-footer {gap:8px;margin-top:8px}
+}
