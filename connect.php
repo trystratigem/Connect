@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.7.8
+ * Version: 0.8.0
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.7.8';
+    const VERSION = '0.8.0';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -34,6 +34,7 @@ final class SCG_Connect {
         add_action('admin_init', [self::class, 'settings']);
         // Explicit layout tags are stable even if a workspace default changes.
         add_shortcode('connect', [self::class, 'shortcode']);
+        add_shortcode('connect_market', static fn($atts)=>self::shortcode(['view'=>'market','format'=>$atts['format'] ?? 'top']));
         foreach (self::VIEWS as $view=>$label) {
             if ($view !== 'both') add_shortcode('connect_' . $view, static fn()=>self::shortcode(['view'=>$view]));
             foreach (array_keys(self::FORMATS + self::LEGACY_FORMATS) as $format) {
@@ -148,6 +149,7 @@ final class SCG_Connect {
             $token = get_option(self::OPTION, [])['mapbox'] ?? '';
         }
         $options = ['mapbox'=>sanitize_text_field($token), 'types'=>[]];
+        $options['groups'] = SCGC_Market::clean($input['groups'] ?? []);
         $color = $input['marker_color'] ?? '';
         $options['marker_color'] = is_string($color) && preg_match('/^#[a-f0-9]{6}$/iD', $color) ? $color : '#137261';
         $options['single_color'] = !empty($input['single_color']);
@@ -276,6 +278,7 @@ final class SCG_Connect {
             'layouts'=>'Finder layouts',
             'types'=>'Distribution types',
             'agencies'=>'Agency options',
+            'groups'=>'Taxonomies',
             'maps'=>'Mapbox',
         ];
         echo '<div class="wrap"><h1>Connect settings</h1>';
@@ -292,6 +295,8 @@ final class SCG_Connect {
             printf('<div id="scga-pref-%1$s" class="scga-pref-panel" role="tabpanel" aria-labelledby="scga-tab-%1$s" tabindex="0">',esc_attr($key));
             if ($key === 'layouts') {
                 self::shortcode_settings();
+            } elseif ($key === 'groups') {
+                SCGC_Market::settings($settings['groups'] ?? []);
             } elseif ($key === 'types') {
                 self::options_panel('types','Distribution types');
             } elseif ($key === 'agencies') {
@@ -504,13 +509,19 @@ final class SCG_Connect {
         $services = self::meta($id,'services');
         if (!$event && preg_match('/hot meal|soup kitchen|prepared meal/i', $services)) $category = 'meal';
         if (!$event && preg_match('/delivery/i', $services)) $category = 'delivery';
+        $groups = SCGC_Market::record_terms($id);
+        if ($event) {
+            foreach (SCGC_Market::record_terms($event->ID) as $key=>$terms) {
+                if ($terms) $groups[$key] = $terms;
+            }
+        }
         $attributes = '';
         if ($event) {
             $begin = (int) self::meta($event->ID,'start');
             $finish = self::expiry($begin, (int) self::meta($event->ID,'end'));
             $attributes = sprintf(' data-start="%d" data-end="%d" data-until="%s"', $begin,$finish,esc_attr(wp_date('Y-m-d',$finish)));
         }
-        echo '<article class="scgc-card" data-category="' . esc_attr($category) . '"' . $attributes . ' data-services="' . esc_attr($event ? '' : $services) . '" data-address="' . esc_attr($address) . '"' . ($event ? ' data-date="' . esc_attr(wp_date('Y-m-d', (int) self::meta($event->ID, 'start'))) . '" data-type="' . esc_attr(self::meta($event->ID, 'type')) . '"' : '') . '><h3>' . esc_html($title) . '</h3>';
+        echo '<article class="scgc-card" data-groups="' . esc_attr(json_encode($groups)) . '" data-category="' . esc_attr($category) . '"' . $attributes . ' data-services="' . esc_attr($event ? '' : $services) . '" data-address="' . esc_attr($address) . '"' . ($event ? ' data-date="' . esc_attr(wp_date('Y-m-d', (int) self::meta($event->ID, 'start'))) . '" data-type="' . esc_attr(self::meta($event->ID, 'type')) . '"' : '') . '><h3>' . esc_html($title) . '</h3>';
         if ($event) {
             $start = (int) self::meta($event->ID, 'start');
             $end = (int) self::meta($event->ID, 'end');
@@ -544,10 +555,13 @@ final class SCG_Connect {
             if ($reg) echo '<p><a href="' . esc_url($reg) . '">Register</a></p>';
         } else {
             self::line(self::display_hours(self::meta($id, 'hours')), 'scgc-hours');
-            self::line(self::meta($id, 'services'), 'scgc-services');
+
             $eligibility = self::meta($id, 'eligibility');
             if ($eligibility) self::line('Eligibility: ' . $eligibility);
+            echo '<div class="scgc-contact">';
+            self::line($services, 'scgc-services');
             self::line(self::meta($id, 'phone'));
+            echo '</div>';
         }
         echo '<p class="scgc-distance" hidden></p>';
         if ($event && ($place || $address)) echo '<a class="scgc-directions" href="' . esc_url($url) . '" target="_blank" rel="noopener noreferrer">Get directions</a>';
@@ -580,21 +594,33 @@ final class SCG_Connect {
 
     private static function filters($view) {
         $agencies = $view === 'agencies';
-        $choices = $agencies ? self::choices('services') : array_column(self::distribution_types(),'name');
+        $choices = $agencies ? self::choices('services') : ($view === 'market' ? ['Market Fresh'] : array_column(self::distribution_types(),'name'));
         echo '<div class="scgc-toolbar">';
         echo '<div class="scgc-search-pair"><label>ZIP code<input type="search" class="scgc-zip" inputmode="numeric" maxlength="5" placeholder="Enter ZIP"></label>';
         printf('<label>%s<input type="search" class="scgc-search" placeholder="Name or city"></label></div>', $agencies ? 'Agency name or city' : 'Site name or city');
-        echo '<div class="scgc-actions"><button type="button" class="scgc-near" aria-pressed="false" hidden>Near me</button><button type="button" class="scgc-refine" aria-expanded="false">Filters <span aria-hidden="true">+</span></button></div>';
+        echo '<div class="scgc-actions"><button type="button" class="scgc-near" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Near me</button><button type="button" class="scgc-refine" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Filters</button></div>';
         echo '<div class="scgc-options"><fieldset><legend>Choose a day</legend><div class="scgc-days">';
         foreach (['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] as $index=>$name) {
             printf('<label><input type="checkbox" data-day="%d">%s</label>', ($index+1)%7, $name);
         }
-        echo '</div></fieldset><fieldset><legend>' . ($agencies ? 'Services' : 'Distribution types') . '</legend><div class="scgc-choices">';
+        echo '</div></fieldset>';
+        if ($view !== 'market') {
+            echo '<fieldset><legend>' . ($agencies ? 'Services' : 'Distribution types') . '</legend><div class="scgc-choices">';
         foreach ($choices as $index=>$choice) {
             printf('<label><input type="checkbox" data-choice="%d" value="%s"><i aria-hidden="true"></i>%s</label>', $index,esc_attr($choice),esc_html($choice));
         }
         echo '</div></fieldset>';
-        if (!$agencies) echo '<label class="scgc-date-filter">Starting on<input type="date" class="scgc-from"></label>';
+        }
+        SCGC_Market::filters();
+        if ($view === 'market') {
+            echo '<label>Schedule<select class="scgc-week-filter"><option value="">All upcoming stops</option>';
+            $monday = current_datetime()->modify('monday this week');
+            for ($i=0; $i<4; $i++) {
+                $start = $monday->modify("+$i weeks");
+                printf('<option value="%d">%s</option>',$i,esc_html(($i === 0 ? 'This week · ' : '') . $start->format('M j') . ' – ' . $start->modify('+6 days')->format('M j')));
+            }
+            echo '</select></label>';
+        } elseif (!$agencies) echo '<label class="scgc-date-filter">Starting on<input type="date" class="scgc-from"></label>';
         echo '</div></div>';
     }
 
@@ -613,7 +639,9 @@ final class SCG_Connect {
         echo '<div class="scgc-results">';
         echo '<div class="scgc-meta"><span class="scgc-result-count" role="status"></span><button type="button" class="scgc-reset" hidden>Reset</button></div><div class="scgc-list" tabindex="0" role="region" aria-label="Matching locations">';
         $count = 0;
-        if ($view === 'agencies') {
+        if ($view === 'market') {
+            $count = SCGC_Market::cards($format);
+        } elseif ($view === 'agencies') {
             $locations = get_posts(['post_type' => self::LOCATION, 'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC', 'meta_key' => '_scgc_agency', 'meta_value' => '1']);
             foreach ($locations as $location) if (self::active($location->ID)) {
                 self::card($location, null, $format !== 'list'); $count++;
@@ -630,7 +658,8 @@ final class SCG_Connect {
                 self::card(get_post($location), $event, $format !== 'list'); $count++;
             }
         }
-        if (!$count) echo '<p class="scgc-scheduling">' . ($view === 'agencies' ? 'No partner agencies are currently listed.' : 'We’re working on scheduling upcoming distributions. Please check back soon.') . '</p>';
+        if (!$count && $view === 'market') echo '<p class="scgc-scheduling">We’re scheduling upcoming Market Fresh stops. Please check back soon.</p>';
+        elseif (!$count) echo '<p class="scgc-scheduling">' . ($view === 'agencies' ? 'No partner agencies are currently listed.' : 'We’re working on scheduling upcoming distributions. Please check back soon.') . '</p>';
         echo '<p class="scgc-no-results" hidden>No matches. Try another ZIP or clear the filters.</p></div></div>';
         echo '</div>';
         if ($format === 'sidebar' || $format === 'top') self::map_column();
@@ -639,24 +668,26 @@ final class SCG_Connect {
 
     public static function shortcode($atts = []) {
         $atts = shortcode_atts(['view' => 'both','format'=>''], $atts, 'connect');
-        $view = in_array($atts['view'], ['agencies', 'distributions'], true) ? $atts['view'] : 'both';
+        $view = in_array($atts['view'], ['agencies', 'distributions','market'], true) ? $atts['view'] : 'both';
         $default = self::layout(get_option(self::OPTION, [])['formats'][$view] ?? '');
         $format = self::layout($atts['format'], $default);
         self::assets($format !== 'list');
         ob_start();
         printf('<div class="scgc-connect" data-format="%s"><div class="scgc-top"><h2>Find food near you</h2>',esc_attr($format));
         if ($view === 'both') {
-            echo '<div class="scgc-switch" aria-label="Food assistance"><button type="button" data-view="agencies" aria-pressed="true">Partner agencies</button><button type="button" data-view="distributions" aria-pressed="false">Mobile distributions</button></div>';
+            echo '<div class="scgc-switch" aria-label="Food assistance"><button type="button" data-view="agencies" aria-pressed="true">Partner agencies</button><button type="button" data-view="distributions" aria-pressed="false">Mobile distributions</button><button type="button" data-view="market" aria-pressed="false">Market Fresh on the Move</button></div>';
         }
         echo '</div>';
         if ($view === 'both') {
             self::panel('agencies',$format);
             self::panel('distributions',$format);
+            self::panel('market',$format);
         } else self::panel($view,$format);
         echo '</div>';
         return ob_get_clean();
     }
 }
+require_once __DIR__ . '/includes/market.php';
 SCG_Connect::init();
 add_action('scgc_cleanup', [SCG_Connect::class, 'cleanup']);
 add_action('init', static function () {

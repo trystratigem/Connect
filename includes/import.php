@@ -147,6 +147,7 @@ final class SCGC_Import {
     }
 
     public static function page() {
+        echo '<p><a class="scga-button" href="' . esc_url(admin_url('admin.php?page=scgc-market')) . '">Import Market Fresh weekly stops</a></p>';
         if (!current_user_can('manage_options')) return;
         $csv = '';
         $rows = null;

@@ -250,3 +250,9 @@ body.connect-screen .scga-main .scga-editor .scga-editor-side .scga-publish-bar 
     box-shadow:none;
     outline:none;
 }
+
+.scgc-admin .scgc-week {display:flex;align-items:end;gap:14px;flex-wrap:wrap;padding:14px 0}
+.scgc-admin .scgc-week label {margin:0;min-width:0;max-width:100%}
+.scgc-admin .scgc-week input {max-width:100%}
+.scgc-admin .scgc-week .scga-field:has(input[type=text]) {flex:1 1 260px}
+.scgc-admin .scga-panel summary {cursor:pointer;color:#075749;font-weight:640;padding:10px 0}

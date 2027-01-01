@@ -308,3 +308,72 @@
     background:var(--pin);
 }
 .scgc-connect .scgc-dots i+i {margin-left:-5px}
+
+.scgc-connect .scgc-card h3 span.scgc-dots {display:inline-flex;margin-right:6px;vertical-align:middle;cursor:default}
+.scgc-connect .scgc-toolbar :is(input[type=search],input[type=date],select) {
+    border:2px solid #a0b6ba;
+    border-radius:8px;
+    padding:9px 11px;
+    min-height:46px;
+    min-width:0;
+    max-width:100%;
+    width:100%;
+    background:white;
+    font-size:16px;
+    color:inherit;
+}
+.scgc-connect .scgc-toolbar :is(input[type=search],input[type=date],select):focus {border-color:var(--green)}
+.scgc-connect .scgc-actions .scgc-near::before {display:none}
+.scgc-connect .scgc-actions button svg {width:19px;height:19px;display:inline-block;vertical-align:middle;margin-right:6px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.scgc-connect .scgc-top .scgc-switch {flex-wrap:wrap;max-width:100%}
+.scgc-connect .scgc-top .scgc-switch button {white-space:normal;flex:1 1 auto;min-width:0}
+.scgc-connect .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    column-gap:12px;
+}
+.scgc-connect .scgc-list .scgc-card > :not(.scgc-contact,.scgc-show-map) {grid-column:1/-1}
+.scgc-connect .scgc-list .scgc-card .scgc-contact {grid-column:1;min-width:0}
+.scgc-connect .scgc-list .scgc-card button.scgc-show-map {grid-column:2;justify-self:end;margin:6px 0;min-height:44px;padding:9px 12px}
+.scgc-connect .scgc-list .scgc-card .scgc-directions {grid-column:1;justify-self:start}
+.scgc-connect .scgc-cancel {color:#a32132;background:#ffe9ed;border-radius:6px;padding:4px 8px;justify-self:start}
+.scgc-connect .scgc-map:fullscreen {width:100vw;height:100vh;background:white}
+.scgc-connect .scgc-map:fullscreen .mapboxgl-popup {display:none}
+.scgc-connect .scgc-map:fullscreen .mapboxgl-ctrl-group:not(:has(.mapboxgl-ctrl-shrink)) {display:none}
+.scgc-connect .scgc-map .mapboxgl-ctrl-group button {padding:0;min-width:0;border-radius:0}
+@container food-finder (max-width:810px) {
+    .scgc-connect .scgc-top .scgc-switch {display:grid;width:100%;grid-template-columns:1fr 1fr}
+    .scgc-connect .scgc-top .scgc-switch button:last-child {grid-column:1/-1}
+    .scgc-connect .scgc-toolbar :is(input,select,button),.scgc-connect .scgc-top .scgc-switch button {min-height:44px}
+    .scgc-connect .scgc-options input[type=checkbox] {min-height:16px}
+    .scgc-connect .scgc-list .scgc-card {padding:16px}
+    .scgc-connect .scgc-toolbar label {min-width:0;overflow-wrap:anywhere}
+    .scgc-connect .scgc-panel .scgc-toolbar .scgc-options {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@container food-finder (max-width:410px) {
+    .scgc-connect .scgc-panel .scgc-toolbar .scgc-search-pair {grid-template-columns:1fr}
+    .scgc-connect .scgc-list .scgc-card button.scgc-show-map {font-size:13px;padding:8px}
+    .scgc-connect .scgc-panel .scgc-toolbar .scgc-actions button {min-width:0;padding-inline:6px}
+}
+@container food-finder (max-width:325px) {
+    .scgc-connect .scgc-list .scgc-card:has(.scgc-show-map:not([hidden])) {display:block}
+    .scgc-connect .scgc-list .scgc-card button.scgc-show-map {display:block;margin-left:auto}
+    .scgc-connect .scgc-top .scgc-switch {display:flex;flex-direction:column}
+}
+.scgc-connect dialog.scgc-map-dialog[open] {
+    position:fixed;inset:0;margin:0;width:100vw;height:100dvh;
+    max-width:none;max-height:none;padding:0;border:0;
+}
+.scgc-connect dialog.scgc-map-dialog::backdrop {background:white}
+.scgc-connect dialog.scgc-map-dialog .scgc-popup {display:none}
+.scgc-connect .scgc-map button.scgc-expand {
+    position:absolute;top:12px;left:12px;z-index:3;
+    width:44px;height:44px;font-size:24px;background:white;
+    border:1px solid var(--line);border-radius:6px;padding:0;
+}
+.scgc-connect .scgc-panel .scgc-toolbar .scgc-options label:has(select) {display:block;min-width:0;align-self:start}
+.scgc-connect .scgc-panel .scgc-toolbar .scgc-options select {width:100%;max-width:100%;min-width:0}
+.scgc-connect .scgc-list .scgc-card .scgc-contact:empty {display:none}
+.scgc-connect .scgc-list .scgc-card .scgc-show-map {white-space:normal}
+.scgc-connect .scgc-map .mapboxgl-ctrl-fullscreen,.scgc-connect .scgc-map .mapboxgl-ctrl-shrink {width:44px;height:44px}

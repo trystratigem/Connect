@@ -8,6 +8,7 @@ final class SCGC_Admin {
         'scgc-locations' => 'Distribution locations',
         'scgc-agencies' => 'Partner agencies',
         'scgc-distributions' => 'Distributions',
+        'scgc-market' => 'Market Fresh on the Move',
         'scgc-import' => 'Import',
         'scgc-settings' => 'Settings',
         'scgc-updates' => 'Updates',
@@ -27,7 +28,7 @@ final class SCGC_Admin {
     }
 
     private static function capability($page) {
-        if ($page === 'scgc-settings' || $page === 'scgc-import') return 'manage_options';
+        if ($page === 'scgc-market' || $page === 'scgc-settings' || $page === 'scgc-import') return 'manage_options';
         if ($page === 'scgc-updates') return 'update_plugins';
         return 'edit_posts';
     }
@@ -128,6 +129,7 @@ final class SCGC_Admin {
         if (!current_user_can(self::capability($page))) wp_die('You do not have access to this Connect page.');
         self::header($page);
         if ($page === 'scgc-settings') SCG_Connect::settings_page();
+        elseif ($page === 'scgc-market') SCGC_Market::page();
         elseif ($page === 'scgc-import') SCGC_Import::page();
         elseif ($page === 'scgc-updates') SCGC_Updater::page();
         elseif ($page === 'scgc') self::overview();
@@ -548,6 +550,7 @@ final class SCGC_Admin {
         echo '<div class="scga-editor-main">';
         self::section($is_event ? 'Distribution details' : 'Location details');
         printf('<label class="scga-field"><span>%s</span><input type="text" name="title" value="%s" required></label>', $is_event ? 'Distribution name' : ($page === 'scgc-agencies' ? 'Agency name' : 'Distribution location name'), esc_attr($title));
+        SCGC_Market::fields($id ? SCGC_Market::record_terms($id) : []);
         if ($is_event) self::event_fields($values);
         else self::location_fields($values);
         echo '</div><aside class="scga-editor-side">';
@@ -713,6 +716,9 @@ final class SCGC_Admin {
         if ($id) $record['ID'] = $id;
         $saved = $id ? wp_update_post(wp_slash($record), true) : wp_insert_post(wp_slash($record), true);
         if (is_wp_error($saved) || !$saved) self::flash($type, $id, $page, $title, $status, $data, 'WordPress could not save the record. Try again.');
+        foreach (SCGC_Market::selections(wp_unslash($_POST['groups'] ?? [])) as $key=>$terms) {
+            wp_set_object_terms($saved,$terms,$key);
+        }
         wp_safe_redirect(self::url($page, ['notice' => 'saved', 'status' => $status === 'publish' ? 'all' : 'unpublished']));
         exit;
     }

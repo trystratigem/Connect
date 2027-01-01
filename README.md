@@ -1,4 +1,4 @@
-# Connect 0.7.8
+# Connect 0.8.0
 
 Connect publishes a **Find Food** page with `[connect_unified_top]` on activation or the first administrator visit after updating. It reuses existing pages containing that shortcode and respects later edits or deletion.
 
@@ -49,3 +49,11 @@ The 0.3.0 and later testing installers use the public `trystratigem/Connect` rep
 The updater compares numeric version headers, checks PHP and WordPress compatibility, resolves the branch to an immutable Git commit before downloading, and keeps the plugin in its existing directory. A testing update is published by committing a new higher version (both the header and VERSION constant) to the testing branch. Edits with the same version are not offered as updates. The site must be able to reach GitHub, raw.githubusercontent.com and codeload.github.com over HTTPS. Normal update polling is not instant; use Check for updates now for immediate refresh.
 
 Protect the testing branch and restrict write access, since its versioned code is trusted by WordPress. Test update installation, folder preservation, database settings, and rollback on staging before considering production distribution.
+
+### Weekly market
+
+Use Connect → Market Fresh on the Move to add weekly stops or import a stops CSV. Importing makes the schedule public immediately. Set the WordPress time zone to the local city before entering times. In the weekly editor, cancel or move one visit, restore its regular time, or cancel an entire regular day. The finder shows upcoming dates through the next three calendar weeks. Use [connect_market] for a dedicated finder. Combined finders include the program as their third tab.
+
+### Custom filters
+
+In Settings → Taxonomies, enter a label and comma-separated terms, then save. Assign terms to agencies, distributions, or market stops in their editors. Distributions inherit the location's terms unless overridden. Visitors can combine filters across taxonomies.

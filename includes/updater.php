@@ -157,6 +157,7 @@ final class SCGC_Updater {
             !version_compare(self::header($file, 'Version'), SCG_Connect::VERSION, '>') ||
             !$wp_filesystem->is_file(trailingslashit($source) . 'includes/updater.php') ||
             !$wp_filesystem->is_file(trailingslashit($source) . 'includes/import.php') ||
+            !$wp_filesystem->is_file(trailingslashit($source) . 'includes/market.php') ||
             !$wp_filesystem->is_file(trailingslashit($source) . 'includes/admin.php') ||
             !$wp_filesystem->is_file(trailingslashit($source) . 'assets/connect.js')) {
             return new WP_Error('scgc_package', 'The downloaded package is not a valid newer Connect build.');
