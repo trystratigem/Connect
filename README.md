@@ -1,4 +1,4 @@
-# Connect 0.8.2
+# Connect 0.8.3
 
 Connect publishes a **Find Food** page with `[connect_unified_top]` on activation or the first administrator visit after updating. It reuses existing pages containing that shortcode and respects later edits or deletion.
 
@@ -59,3 +59,14 @@ Use Connect → Market Fresh on the Move to add weekly stops or import a stops C
 In Settings → Taxonomies, enter a label and comma-separated terms, then save. Assign terms to agencies, distributions, or market stops in their editors. Distributions inherit the location's terms unless overridden. Visitors can combine filters across taxonomies.
 
 The Market Fresh tab and [connect_market] show the current week by default. Month view opens the selected day’s agenda. Both use the WordPress time zone and display only custom taxonomy filters with configured terms.
+
+
+### Finder page and color
+
+Connect → Settings → Finder layouts shows the saved finder page, publication status and links. Use its recovery button to restore a trashed page or publish an existing draft. The universal accent setting controls Connect controls and highlights. Marker colors remain independently configurable.
+
+### Market Fresh exceptions and agency schedules
+
+Universal cancellation dates in Market Fresh apply to all stops on the destination date, including future additions. Removing a cancellation date preserves individual stop exceptions. Weeks run Monday through Sunday, from this week through four weeks ahead. Month view stays on the current month. Set the site time zone under WordPress Settings → General for live stop status.
+
+In the partner agency editor, select the days that share a time range. Add more ranges for different hours and split shifts. Keep irregular hours and exceptions in the notes field.

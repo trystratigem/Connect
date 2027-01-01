@@ -85,6 +85,7 @@ final class SCGC_Admin {
         if (self::query('page') !== $page || !current_user_can(self::capability($page))) return;
         add_filter('admin_body_class', static fn($classes) => $classes . ' connect-screen ');
         wp_enqueue_style('scgc-admin', plugins_url('assets/admin.css', dirname(__DIR__) . '/connect.php'), [], SCG_Connect::VERSION);
+        wp_add_inline_style('scgc-admin',SCG_Connect::accent_style(true));
         wp_enqueue_script('scgc-admin', plugins_url('assets/admin.js', dirname(__DIR__) . '/connect.php'), [], SCG_Connect::VERSION, true);
         if ($page === 'scgc-distributions' && self::query('edit') !== '') {
             wp_localize_script('scgc-admin', 'SCGA_LOCATIONS', ['url' => admin_url('admin-ajax.php'), 'nonce' => wp_create_nonce('scgc_workspace_locations')]);
@@ -106,6 +107,12 @@ final class SCGC_Admin {
             $active = $page === 'scgc-locations' ? 'scgc-distributions' : $page;
             if (!current_user_can(self::capability($slug))) continue;
             printf('<a href="%s"%s>%s</a>', esc_url(self::url($slug)), $slug === $active ? ' aria-current="page"' : '', esc_html($label));
+        }
+        if (current_user_can('manage_options')) {
+            $finder = (int)get_option('scgc_finder_page_id',0);
+            $published = $finder && get_post_type($finder)==='page' && get_post_status($finder)==='publish';
+            $target = $published ? get_permalink($finder) : self::url('scgc-settings');
+            printf('<a class="scga-finder-link" href="%s">%s <span aria-hidden="true">↗</span></a>',esc_url($target),$published?'View finder':'Set up finder page');
         }
         echo '</nav><main class="scga-main">';
     }
@@ -580,6 +587,88 @@ final class SCGC_Admin {
         }
     }
 
+    private const WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+    private static function schedule_row($index,$days=[],$start='09:00',$end='17:00') {
+        echo '<fieldset class="scga-shift"><legend>Availability</legend><div class="scga-actions">';
+        foreach (['Weekdays'=>'weekdays','Every day'=>'all','Clear'=>'clear'] as $label=>$preset) {
+            printf('<button type="button" class="scga-button" data-days="%s">%s</button>',$preset,$label);
+        }
+        echo '</div><div class="scga-day-picks">';
+        $prefix = 'scgc[weekly][' . $index . ']';
+        foreach (self::WEEK as $day) {
+            printf('<label><input type="checkbox" name="%s[days][]" value="%s"%s><span>%s</span></label>',$prefix,$day,in_array($day,$days,true)?' checked':'',$day);
+        }
+        echo '</div><div class="scga-actions">';
+        foreach (['start'=>'Opens','end'=>'Closes'] as $field=>$label) {
+            printf('<label class="scga-field"><span>%s</span><input type="time" data-clock="%s" name="%s[%s]" value="%s" required></label>',$label,$field,$prefix,$field,esc_attr($field==='start'?$start:$end));
+        }
+        echo '<button type="button" class="scga-button" data-remove-shift>Remove hours</button></div></fieldset>';
+    }
+
+    private static function weekly_editor($text) {
+        echo '<div class="scga-weekly"><h3>Weekly hours</h3><p>Select all days with the same hours. Add another time range for split shifts or different days. Leave closed days unselected.</p><div class="scga-shifts">';
+        $notes = [];
+        $count = 0;
+        foreach (preg_split('/\R/u',$text) as $line) {
+            $line = trim($line);
+            if ($line==='') continue;
+            $formatted = SCG_Connect::display_hours($line);
+            if (!preg_match('/^(.+?)\s+(\d{1,2}:\d{2} [AP]M)\s*[-–—]\s*(\d{1,2}:\d{2} [AP]M)$/uD',$formatted,$parts)) {
+                $notes[] = $line;
+                continue;
+            }
+            $days = [];
+            if (in_array($parts[1],['Daily','Every day'],true)) $days = self::WEEK;
+            elseif (in_array($parts[1],['Mon–Fri','Mon-Fri','Weekdays'],true)) $days = array_slice(self::WEEK,0,5);
+            else {
+                $labels = array_map('trim',explode(',',$parts[1]));
+                if (!array_diff($labels,self::WEEK)) $days = $labels;
+            }
+            $start = DateTimeImmutable::createFromFormat('!g:i A',$parts[2]);
+            $end = DateTimeImmutable::createFromFormat('!g:i A',$parts[3]);
+            if (!$days || !$start || !$end || $start >= $end) {
+                $notes[] = $line;
+                continue;
+            }
+            self::schedule_row($count++,$days,$start->format('H:i'),$end->format('H:i'));
+        }
+        if (!$count) self::schedule_row(0);
+        echo '</div><template>';
+        self::schedule_row('__row__');
+        echo '</template><button type="button" class="scga-button" data-add-shift>+ Add time range</button></div>';
+        self::textarea(['hours'=>implode("\n",$notes)],'hours','Other hours and exceptions','Existing special schedules are kept here. Include holiday hours or appointment requirements.');
+        echo '<input type="hidden" name="scgc[schedule_editor]" value="1">';
+    }
+
+    public static function weekly_hours($rows,$notes='') {
+        $periods = [];
+        foreach ((array)$rows as $row) {
+            $days = array_intersect(self::WEEK,(array)($row['days'] ?? []));
+            if (!$days) continue;
+            $start = $row['start'] ?? '';
+            $end = $row['end'] ?? '';
+            foreach ([$start,$end] as $clock) {
+                if (!is_string($clock) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$clock)) throw new InvalidArgumentException('Choose opening and closing times for each selected day.');
+            }
+            if ($start >= $end) throw new InvalidArgumentException('Closing time must be later than opening time.');
+            foreach ($days as $day) {
+                foreach ($periods[$day] ?? [] as [$a,$b]) {
+                    if ($start < $b && $end > $a) throw new InvalidArgumentException('Overlapping hours on ' . $day . '. Adjust the time ranges.');
+                }
+                $periods[$day][] = [$start,$end];
+            }
+        }
+        $lines = [];
+        foreach (self::WEEK as $day) {
+            $ranges = $periods[$day] ?? [];
+            sort($ranges);
+            foreach ($ranges as [$start,$end]) $lines[] = $day . ' ' . $start . '–' . $end;
+        }
+        if (trim($notes)!=='') $lines[] = trim($notes);
+        return implode("\n",$lines);
+    }
+
     private static function location_fields($values) {
         self::field($values, 'address', 'Street address', 'text', 'Include city, state and ZIP for directions. Visitors see the address without the ZIP.');
         echo '<p id="scga-address-status" role="status" class="scga-hint"></p>';
@@ -587,11 +676,7 @@ final class SCGC_Admin {
         echo '</section>';
         if (self::page() !== 'scgc-agencies') return;
         self::section('Food assistance information');
-        echo '<h3>Weekly hours</h3><p>Choose opening and closing times, then add a day. Use the text below for exceptions or split shifts.</p>';
-        echo '<div class="scga-actions"><select id="weekday" aria-label="Day">';
-        foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun','Mon–Fri','Daily'] as $day) echo "<option>$day</option>";
-        echo '</select><input type="time" id="opens" aria-label="Opens" value="09:00"> to <input type="time" id="closes" aria-label="Closes" value="17:00"><button type="button" class="scga-button" id="add-hours">Add hours</button></div>';
-        self::textarea($values, 'hours', 'Operating hours');
+        self::weekly_editor((string)($values['hours'] ?? ''));
         foreach (['services'=>'Services','eligibility'=>'Eligibility'] as $key=>$label) {
             $saved = array_filter(array_map('trim', explode("\n", $values[$key])));
             $choices = array_unique(array_merge(SCG_Connect::choices($key), $saved));
@@ -677,6 +762,13 @@ final class SCGC_Admin {
             if ($page === 'scgc-locations' && $id) {
                 foreach (['hours','services','eligibility'] as $field) $raw[$field] = $field === 'hours' ? SCG_Connect::meta($id,$field) : explode("\n", SCG_Connect::meta($id,$field));
                 $data['hours'] = $raw['hours'];
+            }
+            if ($page === 'scgc-agencies' && !empty($raw['schedule_editor'])) {
+                try {
+                    $data['hours'] = self::weekly_hours($raw['weekly'] ?? [],$data['hours']);
+                } catch (InvalidArgumentException $problem) {
+                    wp_die(esc_html($problem->getMessage()),'', ['back_link'=>true]);
+                }
             }
             $data['agency'] = $page === 'scgc-agencies' ? '1' : '0';
             if ($id && (SCG_Connect::meta($id,'agency') === '1') !== ($data['agency'] === '1')) wp_die('Open this record in its own directory.');

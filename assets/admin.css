@@ -30,7 +30,7 @@
 .scgc-admin .scga-button {display:inline-flex;min-height:37px;align-items:center;justify-content:center;gap:6px;padding:8px 13px;background:white;border:1px solid #cfdcd6;border-radius:8px;color:var(--scga-dark);font:inherit;font-size:13px;font-weight:600;line-height:1.25;cursor:pointer;white-space:nowrap;text-decoration:none}
 .scgc-admin .scga-button:hover {background:#eef6f2;text-decoration:none;border-color:#b4d0c5}
 .scgc-admin .scga-primary {color:#fff;background:var(--scga-primary);border-color:var(--scga-primary)}
-.scgc-admin .scga-primary:hover {background:#066d5b;border-color:#066d5b;color:#fff}
+
 .scgc-admin .scga-button:disabled {opacity:.55;cursor:wait}
 .scga-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
 .scga-stat {min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:20px;background:white;border:1px solid var(--scga-border);border-radius:12px;color:var(--scga-muted)!important}
@@ -290,3 +290,33 @@ body.connect-screen .scga-main .scga-editor .scga-editor-side .scga-publish-bar 
     .scgc-admin .scga-market .scga-filters label {margin-left:0;width:100%}
     .scgc-admin .scga-market .scga-record-count input {flex:1;min-width:120px}
 }
+
+.scgc-admin .scga-weekly {display:grid;gap:12px;margin:8px 0 18px;justify-items:start}
+.scgc-admin .scga-weekly :is(p,h3) {margin:0}
+.scgc-admin .scga-shifts {width:100%;display:grid;gap:14px;min-width:0}
+.scgc-admin .scga-shift {background:#f7faf9;border:1px solid var(--scga-border);border-radius:12px;padding:15px;margin:0;min-width:0}
+.scgc-admin .scga-shift legend {font-size:13px;font-weight:650;padding:0 6px}
+.scgc-admin .scga-shift .scga-actions {gap:8px}
+.scgc-admin .scga-shift .scga-actions .scga-field {margin:0;flex:1 1 135px}
+.scgc-admin .scga-shift .scga-actions:last-child {align-items:end}
+.scgc-admin .scga-shift .scga-actions button[data-days] {min-height:32px;padding:6px 10px;font-size:12px}
+.scgc-admin .scga-day-picks {display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.scgc-admin .scga-day-picks label {position:relative;flex:1 1 46px;cursor:pointer}
+.scgc-admin .scga-day-picks input[type=checkbox] {position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.scgc-admin .scga-day-picks span {display:block;text-align:center;padding:11px 4px;background:white;color:var(--scga-ink);border:1px solid var(--scga-border);border-radius:8px;font-weight:650}
+.scgc-admin .scga-day-picks input:checked+span {background:var(--scga-primary);border-color:var(--scga-primary);color:var(--accent-text,#fff)}
+.scgc-admin .scga-day-picks input:focus-visible+span {outline:2px solid var(--scga-dark);outline-offset:2px}
+.scgc-admin .scga-closures {margin-bottom:18px}
+.scgc-admin .scga-closures summary {cursor:pointer;color:var(--scga-dark);font-weight:680;font-size:16px}
+.scgc-admin .scga-closures form {margin:0;padding:10px 0;gap:12px;border-top:1px solid var(--scga-border)}
+.scgc-admin .scga-closures label {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scgc-admin .scga-closures strong {min-width:200px}
+.scgc-admin .scga-primary,.scgc-admin .scga-main .button-primary {color:var(--accent-text,#fff)}
+.scgc-admin .scga-primary:hover {background:var(--scga-primary);border-color:var(--scga-primary);color:var(--accent-text,#fff);filter:brightness(.94)}
+.scgc-admin :is(.scga-field input,.scga-field textarea,.scga-field select):focus {border-color:var(--scga-primary)}
+.scgc-admin input[type=color] {width:76px;height:44px;padding:4px;border-radius:8px}
+
+.scgc-admin .scga-nav a.scga-finder-link {margin-inline-start:auto;color:var(--scga-primary);font-weight:650}
+.scgc-admin .scga-brand .dashicons {color:color-mix(in srgb,var(--scga-primary) 40%,white)}
+.scgc-admin .scga-day-picks label:has(:checked) span::before {content:'✓ ';font-size:.95em}
+.scgc-admin .scga-closures form {display:flex;align-items:center;flex-wrap:wrap}

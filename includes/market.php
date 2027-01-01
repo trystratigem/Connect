@@ -3,6 +3,7 @@ defined('ABSPATH') || exit;
 
 final class SCGC_Market {
     const OPTION = 'scgc_market_weekly';
+    const CLOSURES = 'scgc_market_closed_dates';
     const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
     const HEADER = ['name','address','weekday','start','end','cancelled_date'];
 
@@ -151,6 +152,15 @@ final class SCGC_Market {
         return $stop;
     }
 
+    public static function closed_dates() {
+        $dates = get_option(self::CLOSURES,[]);
+        return array_values(array_filter((array)$dates,static fn($d)=>is_string($d) && self::date_ok($d)));
+    }
+
+    private static function revision($rows) {
+        return md5(serialize([$rows,self::closed_dates()]));
+    }
+
     public static function save() {
         if (!current_user_can('manage_options')) wp_die('Access denied.');
         check_admin_referer('scgc_market');
@@ -171,11 +181,21 @@ final class SCGC_Market {
         }
         try {
             $stops = get_option(self::OPTION,[]);
-            if (!in_array($mode,['upload','publish','cancel_day','restore_day','save','remove','move','cancel','restore'],true)) throw new InvalidArgumentException('Choose a schedule action.');
+            if (!in_array($mode,['close_date','open_date','upload','publish','cancel_day','restore_day','save','remove','move','cancel','restore'],true)) throw new InvalidArgumentException('Choose a schedule action.');
             if (!$id && in_array($mode,['cancel','move','restore','remove'],true)) throw new InvalidArgumentException('Select a stop.');
             if ($id && !isset($stops[$id])) throw new InvalidArgumentException('Stop no longer available.');
-            if (($data['revision'] ?? '') !== md5(serialize($stops))) throw new InvalidArgumentException('Schedule changed. Reload before saving.');
-            if ($mode === 'upload') {
+            if (($data['revision'] ?? '') !== self::revision($stops)) throw new InvalidArgumentException('Schedule changed. Reload before saving.');
+            if (in_array($mode,['close_date','open_date'],true)) {
+                $day = $data['closed_date'] ?? '';
+                if (!is_string($day) || !self::date_ok($day)) throw new InvalidArgumentException('Choose a cancellation date.');
+                $dates = array_fill_keys(self::closed_dates(),true);
+                if ($mode === 'close_date') $dates[$day] = true;
+                else unset($dates[$day]);
+                ksort($dates);
+                $dates = array_keys($dates);
+                if (!update_option(self::CLOSURES,$dates,false) && self::closed_dates() !== $dates) throw new InvalidArgumentException('Could not save cancellation dates.');
+                $return['week'] = $day;
+            } elseif ($mode === 'upload') {
                 $file = $_FILES['schedule'] ?? [];
                 if (($file['error'] ?? 1) || $file['size'] > 1000000 || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException('Choose a CSV up to 1 MB.');
                 $stream = fopen($file['tmp_name'],'r');
@@ -223,7 +243,7 @@ final class SCGC_Market {
                 $stops[$id ?: wp_generate_uuid4()] = $stop;
             } elseif ($mode === 'remove') unset($stops[$id]);
             elseif (isset($stops[$id])) $stops[$id] = self::change($stops[$id],$data);
-            if (!update_option(self::OPTION,$stops,false) && get_option(self::OPTION,[]) !== $stops) throw new InvalidArgumentException('Could not save schedule.');
+            if (!in_array($mode,['close_date','open_date'],true) && !update_option(self::OPTION,$stops,false) && get_option(self::OPTION,[]) !== $stops) throw new InvalidArgumentException('Could not save schedule.');
         } catch (InvalidArgumentException $error) {
             delete_option('scgc_market_lock');
             if (in_array($mode,['upload','publish'],true)) {
@@ -264,8 +284,8 @@ final class SCGC_Market {
 
     private static function editor($id,$row,$original) {
         $single = (bool)$original;
-        $title = $single ? 'Reschedule one visit' : ($id ? 'Edit weekly stop' : 'Add weekly stop');
-        echo '<div class="scga-heading"><div><h1>' . esc_html($title) . '</h1><p class="scga-muted">' . ($single ? 'Only this visit will move. The weekly schedule stays in place.' : 'Use local time. Stops repeat every week until removed.') . '</p></div>';
+        $title = $single ? 'Reschedule one stop' : ($id ? 'Edit weekly stop' : 'Add weekly stop');
+        echo '<div class="scga-heading"><div><h1>' . esc_html($title) . '</h1><p class="scga-muted">' . ($single ? 'Only this stop will move. The weekly schedule stays in place.' : 'Use local time. Stops repeat every week until removed.') . '</p></div>';
         self::link('Back to schedule');
         echo '</div>';
         self::form($id,'scga-editor');
@@ -273,8 +293,8 @@ final class SCGC_Market {
         if ($single) {
             $change = $row['changes'][$original] ?? [];
             echo '<h2>' . esc_html($row['name']) . '</h2><p>' . esc_html($row['address']) . '</p>';
-            printf('<input type="hidden" name="original" value="%s"><p>Regular visit · %s</p>',esc_attr($original),esc_html($original.' · '.$row['start'].' – '.$row['end']));
-            self::input('New visit date','date',$change['date'] ?? $original,'date');
+            printf('<input type="hidden" name="original" value="%s"><p>Regular stop · %s</p>',esc_attr($original),esc_html($original.' · '.$row['start'].' – '.$row['end']));
+            self::input('New stop date','date',$change['date'] ?? $original,'date');
         } else {
             echo '<h2>Stop details</h2>';
             self::input('Stop name','name',$row['name'] ?? '');
@@ -292,8 +312,8 @@ final class SCGC_Market {
             self::fields($row['groups'] ?? []);
             echo '</section>';
         }
-        echo '</div><aside class="scga-editor-side"><section class="scga-panel"><h2>' . ($single?'This visit':'Weekly schedule') . '</h2><p class="scga-muted">Changes appear in the public finder when you save.</p><div class="scga-actions">';
-        echo '<button class="scga-button scga-primary" name="mode" value="' . ($single?'move':'save') . '">' . ($single?'Reschedule visit':'Save weekly stop') . '</button>';
+        echo '</div><aside class="scga-editor-side"><section class="scga-panel"><h2>' . ($single?'This stop':'Weekly schedule') . '</h2><p class="scga-muted">Changes appear in the public finder when you save.</p><div class="scga-actions">';
+        echo '<button class="scga-button scga-primary" name="mode" value="' . ($single?'move':'save') . '">' . ($single?'Reschedule stop':'Save weekly stop') . '</button>';
         self::link('Back');
         echo '</div>';
         if ($id && !$single) echo '<hr><button class="scga-button" name="mode" value="remove" formnovalidate data-confirm="Remove this stop from every week?">Remove weekly stop</button>';
@@ -347,7 +367,7 @@ final class SCGC_Market {
 
     public static function page() {
         $rows = get_option(self::OPTION,[]);
-        self::$revision = md5(serialize($rows));
+        self::$revision = self::revision($rows);
         $today = current_datetime()->setTime(0,0);
         $date = $_GET['week'] ?? '';
         $start = is_string($date) && self::date_ok($date) ? new DateTimeImmutable($date,wp_timezone()) : $today;
@@ -372,6 +392,16 @@ final class SCGC_Market {
         self::link('Import CSV',['screen'=>'import']);
         self::link('＋ Add weekly stop',['screen'=>'new'],true);
         echo '</div></div>';
+        $closures = self::closed_dates();
+        echo '<details class="scga-panel scga-closures"' . ($closures?' open':'') . '><summary>Universal cancellation dates · ' . count($closures) . '</summary>';
+        echo '<p>These dates cancel every Market Fresh stop, including new stops and stops moved onto that date. Removing a date keeps individual cancellations in place.</p>';
+        self::form();
+        echo '<label>Cancel all stops on <input type="date" name="closed_date" required></label><button name="mode" value="close_date" class="scga-button scga-primary" data-confirm="Cancel all Market Fresh stops on this date?">Add cancellation date</button></form>';
+        foreach ($closures as $day) {
+            self::form();
+            printf('<input type="hidden" name="closed_date" value="%s"><strong>%s</strong><button class="scga-button" name="mode" value="open_date">Remove date</button></form>',esc_attr($day),esc_html((new DateTimeImmutable($day))->format('l, F j, Y')));
+        }
+        echo '</details>';
         if (!$rows) {
             echo '<section class="scga-panel"><h2>No weekly stops yet</h2><p>Add your first stop or import a CSV. Each stop will repeat on its assigned weekday.</p></section>';
             return;
@@ -394,6 +424,7 @@ final class SCGC_Market {
             foreach (array_unique($dates) as $source) {
                 $change = $row['changes'][$source] ?? [];
                 $visit = $change + ['date'=>$source,'status'=>'Scheduled'] + $row;
+                if (in_array($visit['date'],$closures,true)) $visit['status'] = 'Universal cancellation';
                 $days[$visit['date']][] = [$key,$source,$visit];
             }
         }
@@ -403,11 +434,11 @@ final class SCGC_Market {
             $stamp = new DateTimeImmutable($day,wp_timezone());
             $regular = array_filter($entries,static fn($entry)=>$entry[2]['status']!=='Rescheduled');
             echo '<div class="scga-stop-day"><div class="scga-filters"><h2>' . esc_html($stamp->format('l, M j')) . '</h2><span class="scga-muted">' . count($entries) . ' stops</span>';
-            if ($regular) {
+            if ($regular && !in_array($day,$closures,true)) {
                 self::form();
                 echo '<input type="hidden" name="original" value="' . esc_attr($day) . '">';
                 $active = array_filter($regular,static fn($entry)=>$entry[2]['status']==='Scheduled');
-                if ($active) echo '<button class="scga-button" name="mode" value="cancel_day" data-confirm="Cancel all regular visits on this date?">Cancel day</button>';
+                if ($active) echo '<button class="scga-button" name="mode" value="cancel_day" data-confirm="Cancel all regular stops on this date?">Cancel day</button>';
                 if (count($active)<count($regular)) echo '<button class="scga-button" name="mode" value="restore_day">Restore day</button>';
                 echo '</form>';
             }
@@ -421,8 +452,9 @@ final class SCGC_Market {
                 echo '<input type="hidden" name="original" value="' . esc_attr($source) . '">';
                 self::link('Edit weekly',['screen'=>'edit','stop'=>$key]);
                 self::link('Reschedule',['screen'=>'move','stop'=>$key,'original'=>$source]);
-                if ($changed) echo '<button class="scga-button" name="mode" value="restore">Restore visit</button>';
-                else echo '<button class="scga-button" name="mode" value="cancel">Cancel visit</button>';
+                if ($visit['status'] === 'Universal cancellation') echo '<span class="scga-muted">See cancellation dates</span>';
+                elseif ($changed) echo '<button class="scga-button" name="mode" value="restore">Restore stop</button>';
+                else echo '<button class="scga-button" name="mode" value="cancel">Cancel stop</button>';
                 echo '</form></td></tr>';
             }
             echo '</tbody></table></div></div>';
@@ -434,9 +466,10 @@ final class SCGC_Market {
         return [array_search($row['weekday'],self::DAYS,true),$row['start']];
     }
 
-    public static function visits($rows,$today) {
+    public static function visits($rows,$today,$weeks=4) {
         $first = $today->modify('monday this week')->setTime(0,0);
-        $limit = $first->modify('+4 weeks');
+        $limit = $first->modify("+$weeks weeks");
+        $closures = self::closed_dates();
         $visits = [];
         foreach ($rows as $row) {
             $day = $first->modify('+' . self::order($row)[0] . ' days');
@@ -449,6 +482,7 @@ final class SCGC_Market {
                 if ($start < $first || $start >= $limit || $visit['date'] < $today->format('Y-m-d')) continue;
                 $visit['stamp'] = $start->getTimestamp();
                 $visit['original'] = $original;
+                if (in_array($visit['date'],$closures,true)) $visit['status'] = 'Cancelled';
                 $visits[] = $visit;
             }
         }
@@ -469,7 +503,8 @@ final class SCGC_Market {
             echo '<p class="scgc-scheduling">We’re scheduling upcoming Market Fresh stops. Please check back soon.</p>';
             return;
         }
-        printf('<div class="scgc-calendar" data-period-start="%3$s" data-today="%1$s" data-stops="%2$s">',esc_attr(current_datetime()->format('Y-m-d')),esc_attr(json_encode($stops)),esc_attr($period));
+        printf('<div class="scgc-calendar" data-period-start="%3$s" data-zone="%4$s" data-closed="%5$s" data-today="%1$s" data-stops="%2$s">',esc_attr(current_datetime()->format('Y-m-d')),esc_attr(json_encode($stops)),esc_attr($period),
+            esc_attr(wp_timezone()->getName()),esc_attr(json_encode(self::closed_dates())));
         echo '<div class="scgc-period"><div class="scgc-period-nav"><button type="button" data-step="-1" aria-label="Previous week">←</button><h3 aria-live="polite"></h3><button type="button" data-step="1" aria-label="Next week">→</button></div>';
         echo '<div class="scgc-period-tools"><button type="button" data-current>Today</button><div role="group" aria-label="Calendar view"><button type="button" data-period="week" aria-pressed="true">Week</button><button type="button" data-period="month" aria-pressed="false">Month</button></div></div></div>';
         $filters = array_filter(self::groups(),static fn($group)=>!empty($group['terms']));
@@ -481,10 +516,14 @@ final class SCGC_Market {
         echo '<div class="scgc-month-grid" hidden></div><div class="scgc-agenda" aria-live="polite" aria-atomic="false"></div>';
         echo '<noscript><p>Enable JavaScript to navigate the calendar.</p>';
         $today = current_datetime();
-        $nextWeek = $today->modify('monday next week')->format('Y-m-d');
-        foreach (self::visits($schedule,$today->modify('monday this week')) as $visit) {
-            if ($visit['date'] >= $nextWeek) break;
-            echo '<p>' . esc_html($visit['date'].' · '.$visit['start'].' – '.$visit['end'].' · '.$visit['name'].' · '.$visit['address'].' '.$visit['status']) . '</p>';
+        $first = $period === 'month' ? $today->modify('first day of this month') : $today->modify('monday this week');
+        $limit = $first->modify($period === 'month' ? '+1 month' : '+7 days')->format('Y-m-d');
+        foreach (self::visits($schedule,$first,6) as $visit) {
+            if ($visit['date'] >= $limit) break;
+            $link = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode($visit['address']);
+            printf('<p>%s · <a href="%s">%s</a> · <a href="%s">%s</a> %s</p>',
+                esc_html($visit['date'].' · '.$visit['start'].' – '.$visit['end']),esc_url($link),esc_html($visit['name']),
+                esc_url($link),esc_html($visit['address']),esc_html($visit['status']));
         }
         echo '</noscript></div>';
     }

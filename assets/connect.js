@@ -117,7 +117,7 @@
                         const expand = document.createElement('button');
                         expand.type = 'button';
                         expand.className = 'scgc-expand';
-                        expand.textContent = '⛶';
+                        expand.setAttribute('aria-expanded','false');
                         expand.setAttribute('aria-label','Full screen map');
                         element.append(expand);
                         expand.addEventListener('click', () => {
@@ -126,12 +126,14 @@
                             dialog.append(element);
                             dialog.showModal();
                             expand.setAttribute('aria-label','Exit full screen');
+                            expand.setAttribute('aria-expanded','true');
                             map.resize();
                             expand.focus();
                         });
                         dialog.addEventListener('close', () => {
                             parent.prepend(element);
                             expand.setAttribute('aria-label','Full screen map');
+                            expand.setAttribute('aria-expanded','false');
                             map.resize();
                             expand.focus();
                         });
@@ -256,7 +258,26 @@
             const [hour,minutes] = time.split(':');
             return (Number(hour)%12 || 12) + ':' + minutes + (hour<12 ? ' AM' : ' PM');
         };
-        const today = date(calendar.dataset.today);
+        const closed = new Set(JSON.parse(calendar.dataset.closed || '[]'));
+        const zone = calendar.dataset.zone || 'UTC';
+        const fixed = zone.match(/^([+-])(\d{2}):(\d{2})$/);
+        const minutes = fixed ? (Number(fixed[2])*60+Number(fixed[3]))*(fixed[1]==='-'?-1:1) : 0;
+        const local = new Intl.DateTimeFormat('en-US',{
+            timeZone:fixed?'UTC':zone,year:'numeric',month:'2-digit',day:'2-digit',
+            hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+        });
+        function siteTime() {
+            if (!calendar.dataset.zone) return {day:calendar.dataset.today, time:'00:00'};
+            const values = Object.fromEntries(local.formatToParts(new Date(Date.now()+minutes*60000)).map(part=>[part.type,part.value]));
+            return {day:values.year+'-'+values.month+'-'+values.day,time:values.hour+':'+values.minute};
+        }
+        let today = date(siteTime().day);
+        const monday = day => add(day,-weekday(day));
+        const inMonth = day => iso(day).slice(0,7) === iso(today).slice(0,7);
+        function allowed(day) {
+            const delta = (monday(day)-monday(today))/86400000;
+            return delta>=0 && delta<=28;
+        }
         let selected = today;
         let view = calendar.dataset.periodStart === 'month' ? 'month' : 'week';
         const make = (tag,cls,text) => {
@@ -268,6 +289,7 @@
 
         function occurrences(start,limit) {
             const days = new Map();
+            const firstKey = iso(start), limitKey = iso(limit);
             for (const stop of stops) {
                 if (filters.some(input=>input.value && !stop.groups?.[input.dataset.group]?.includes(input.value))) continue;
                 const dates = new Set(Object.keys(stop.changes || {}));
@@ -276,13 +298,32 @@
                 for (const original of dates) {
                     const change = stop.changes?.[original] || {};
                     const actual = change.date || original;
-                    if (actual < iso(start) || actual >= iso(limit)) continue;
+                    if (actual < firstKey || actual >= limitKey) continue;
                     if (!days.has(actual)) days.set(actual,[]);
-                    days.get(actual).push({...stop,...change,original});
+                    const occurrence = {...stop,...change,original};
+                    if (closed.has(actual)) occurrence.status = 'Cancelled';
+                    days.get(actual).push(occurrence);
                 }
             }
             for (const visits of days.values()) visits.sort((a,b)=>a.start.localeCompare(b.start));
             return days;
+        }
+
+        function updateActive() {
+            const now = siteTime();
+            const instant = now.day+'T'+now.time;
+            if (!grid.hidden) {
+                grid.querySelectorAll('[data-calendar-day]').forEach(cell=>{
+                    const live = cell.dataset.calendarDay === now.day &&
+                        cell.times.some(stop=>stop.status!=='Cancelled' && stop.start<=now.time && now.time<stop.end);
+                    cell.classList.toggle('scgc-live-day',live);
+                });
+            }
+            agenda.querySelectorAll('[data-start]').forEach(card=>{
+                const active = card.dataset.start <= instant && instant < card.dataset.end;
+                card.classList.toggle('scgc-live',active);
+                card.querySelector('.scgc-live-label').hidden = !active;
+            });
         }
 
         function dayCard(key,visits) {
@@ -291,13 +332,31 @@
             if (key === iso(today)) block.classList.add('scgc-today');
             block.append(make('h4','',label(day,{weekday:'long',month:'short',day:'numeric'})));
             for (const stop of visits) {
-                const card = make('article','scgc-visit');
+                const card = make('article','scgc-stop');
                 if (stop.status) {
                     const cancelled = stop.status === 'Cancelled';
                     const message = cancelled ? 'Cancelled' : 'Rescheduled from ' + label(date(stop.original),{month:'short',day:'numeric'});
                     card.append(make('strong',cancelled?'scgc-cancel':'scgc-moved',message));
                 }
-                card.append(make('time','',clock(stop.start)+' – '+clock(stop.end)),make('h5','',stop.name),make('p','',stop.address));
+                const title = make('h5','');
+                const destination = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(stop.address);
+                const directions = text => {
+                    const link = make('a','scgc-stop-directions',text);
+                    link.href = destination;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.setAttribute('aria-label','Get directions to '+stop.name+' at '+stop.address);
+                    return link;
+                };
+                title.append(directions(stop.name));
+                const address = make('p','');
+                address.append(directions(stop.address));
+                card.append(make('time','',clock(stop.start)+' – '+clock(stop.end)),title,address);
+                if (stop.status !== 'Cancelled') {
+                    card.dataset.start = key+'T'+stop.start;
+                    card.dataset.end = key+'T'+stop.end;
+                    card.append(make('strong','scgc-live-label','Happening now'));
+                }
                 block.append(card);
             }
             return block;
@@ -312,6 +371,8 @@
                 const visits = days.get(key) || [];
                 const cell = make('button','scgc-day-cell',String(d.getUTCDate()));
                 cell.type = 'button';
+                cell.dataset.calendarDay = key;
+                cell.times = visits;
                 cell.setAttribute('aria-pressed',String(key===iso(selected)));
                 if (key===iso(today)) cell.setAttribute('aria-current','date');
                 const active = visits.filter(visit=>visit.status!=='Cancelled').length;
@@ -321,7 +382,7 @@
                 if (cancelled) counts.push(cancelled+' cancelled');
                 if (visits.length) {
                     const count = make('span','scgc-day-total',String(visits.length));
-                    count.append(make('span','scgc-day-unit',visits.length===1?' visit':' visits'));
+                    count.append(make('span','scgc-day-unit',visits.length===1?' stop':' stops'));
                     cell.append(count);
                     if (!active) cell.classList.add('scgc-day-off');
                 }
@@ -331,6 +392,7 @@
                     grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
                     cell.setAttribute('aria-pressed','true');
                     showDay(days);
+                    updateActive();
                 });
                 grid.append(cell);
             }
@@ -342,6 +404,8 @@
         }
         function render(pickFirst=false) {
             const weekly = view === 'week';
+            if (!weekly && !inMonth(selected)) selected = today;
+            if (weekly && !allowed(selected)) selected = today;
             const first = weekly ? add(selected,-weekday(selected)) : new Date(Date.UTC(selected.getUTCFullYear(),selected.getUTCMonth(),1));
             const limit = weekly ? add(first,7) : new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,1));
             const days = occurrences(first,limit);
@@ -351,7 +415,10 @@
             heading.textContent = weekly
                 ? (short.formatRange ? short.formatRange(first,last) : short.format(first)+' – '+short.format(last))
                 : label(first,{month:'long',year:'numeric'});
-            calendar.querySelectorAll('[data-step]').forEach(button => button.setAttribute('aria-label',(button.dataset.step==='1'?'Next ':'Previous ')+view));
+            calendar.querySelectorAll('[data-step]').forEach(button => {
+                button.hidden = !weekly;
+                button.disabled = !allowed(add(first,Number(button.dataset.step)*7));
+            });
             calendar.querySelectorAll('[data-period]').forEach(button => button.setAttribute('aria-pressed',String(view===button.dataset.period)));
             if (reset) reset.hidden = filters.every(input=>!input.value);
             grid.hidden = weekly;
@@ -366,23 +433,41 @@
                 monthGrid(first,limit,days);
                 showDay(days);
             }
+            updateActive();
         }
         calendar.querySelectorAll('[data-period]').forEach(button => button.addEventListener('click',()=>{
             view = button.dataset.period;
             render(true);
         }));
         calendar.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click',()=>{
-            const step = Number(button.dataset.step);
-            selected = view==='week' ? add(selected,step*7) : new Date(Date.UTC(selected.getUTCFullYear(),selected.getUTCMonth()+step,1));
+            const next = add(selected,Number(button.dataset.step)*7);
+            if (view!=='week' || !allowed(next)) return;
+            selected = next;
             render(true);
         }));
         calendar.querySelector('[data-current]').addEventListener('click',()=>{selected=today;render();});
         filters.forEach(input=>input.addEventListener('change',()=>render(true)));
         reset?.addEventListener('click',()=>{filters.forEach(input=>input.value='');render(true);});
+        function tick() {
+            const now = siteTime();
+            if (now.day !== iso(today)) {
+                const wasToday = iso(selected) === iso(today);
+                today = date(now.day);
+                if (wasToday) selected = today;
+                render();
+            } else updateActive();
+        }
         let initialized = false;
         return () => {
-            if (!initialized) render(true);
+            if (initialized) return tick();
             initialized = true;
+            render(true);
+            if (calendar.dataset.zone) {
+                const timer = window.setInterval(()=>{
+                    if (!calendar.isConnected) return window.clearInterval(timer);
+                    if (!panel.hidden) tick();
+                },15000);
+            }
         };
     }
 

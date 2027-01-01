@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.8.2
+ * Version: 0.8.3
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.8.2';
+    const VERSION = '0.8.3';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -23,6 +23,7 @@ final class SCG_Connect {
         register_activation_hook(__FILE__, [self::class, 'finder_page']);
         // Active installations do not run the activation hook on update.
         add_action('admin_init', [self::class, 'finder_page']);
+        add_action('admin_post_scgc_repair_finder', [self::class,'repair_finder']);
         add_action('add_meta_boxes', [self::class, 'boxes']);
         add_action('save_post_' . self::LOCATION, [self::class, 'save'], 10, 2);
         add_action('save_post_' . self::EVENT, [self::class, 'save'], 10, 2);
@@ -47,8 +48,9 @@ final class SCG_Connect {
     }
 
     public static function finder_page() {
-        // Respect subsequent edits, unpublishing and intentional deletion.
-        if (get_option('scgc_finder_page_id', 0) || !current_user_can('manage_options') || !current_user_can('publish_pages')) return;
+        if (!current_user_can('manage_options') || !current_user_can('publish_pages')) return;
+        $saved = (int)get_option('scgc_finder_page_id',0);
+        if ($saved && get_post_type($saved) === 'page') return;
         if (!add_option('scgc_creating_page', time(), '', false)) {
             if ((int) get_option('scgc_creating_page', 0) < time() - 300) delete_option('scgc_creating_page');
             return;
@@ -59,11 +61,19 @@ final class SCG_Connect {
                 'post_type'=>'page', 'post_status'=>['publish','draft','private','pending','future','trash'],
                 's'=>$tag, 'posts_per_page'=>-1, 'orderby'=>'ID', 'order'=>'ASC',
             ]);
+            $fallback = 0;
             foreach ($pages as $page) {
-                if (has_shortcode($page->post_content, $tag)) {
-                    update_option('scgc_finder_page_id', $page->ID);
-                    return;
+                if (!has_shortcode($page->post_content, $tag)) continue;
+                if (($page->post_status ?? 'publish') !== 'publish') {
+                    if (!$fallback || $page->post_status !== 'trash') $fallback = $page->ID;
+                    continue;
                 }
+                update_option('scgc_finder_page_id', $page->ID);
+                return;
+            }
+            if ($fallback) {
+                update_option('scgc_finder_page_id',$fallback);
+                return;
             }
             $id = wp_insert_post([
                 'post_type'=>'page', 'post_title'=>'Find Food', 'post_name'=>'find-food',
@@ -74,6 +84,63 @@ final class SCG_Connect {
         } finally {
             delete_option('scgc_creating_page');
         }
+    }
+
+    public static function repair_finder() {
+        if (!current_user_can('manage_options') || !current_user_can('publish_pages')) wp_die('Access denied.');
+        check_admin_referer('scgc_repair_finder','scgc_repair_nonce');
+        $id = (int)get_option('scgc_finder_page_id',0);
+        $page = $id ? get_post($id) : null;
+        if ($page && $page->post_type === 'page') {
+            if (!current_user_can('edit_post',$id)) wp_die('You cannot edit this page.');
+            if ($page->post_status === 'trash' && (!current_user_can('delete_post',$id) || !wp_untrash_post($id))) wp_die('Could not restore the finder.');
+            $page = get_post($id);
+            $tag = self::tag('both','top');
+            $content = $page->post_content;
+            if (!has_shortcode($content,$tag)) $content .= "\n<!-- wp:shortcode -->\n[$tag]\n<!-- /wp:shortcode -->";
+            $result = wp_update_post(wp_slash(['ID'=>$id,'post_content'=>$content,'post_status'=>'publish']),true);
+            if (is_wp_error($result)) wp_die(esc_html($result->get_error_message()));
+        } else self::finder_page();
+        wp_safe_redirect(admin_url('admin.php?page=scgc-settings'));
+        exit;
+    }
+
+    private static function finder_links() {
+        $id = (int)get_option('scgc_finder_page_id',0);
+        $page = $id ? get_post($id) : null;
+        if (!$page || ($page->post_type ?? '') !== 'page') $page = null;
+        $tag = self::tag('both','top');
+        $ready = $page && has_shortcode($page->post_content,$tag);
+        echo '<section class="scga-panel"><h2>Default finder page</h2>';
+        if ($page) {
+            echo '<p>' . esc_html($page->post_title . ' · ' . $page->post_status) . ' · <code>[' . esc_html($tag) . ']</code></p>';
+            if (!$ready) echo '<p>This page is missing the default shortcode. You can add it below or open the editor to review the page.</p>';
+            if ($page->post_status !== 'trash') {
+                printf('<a class="scga-button" href="%s">Edit page</a> ',esc_url(get_edit_post_link($id,'raw')));
+            }
+            if ($page->post_status === 'publish' && $ready) {
+                printf('<a class="scga-button scga-primary" href="%s">View finder</a> <code>%s</code>',esc_url(get_permalink($id)),esc_html(get_permalink($id)));
+            }
+        } else echo '<p>The finder page is missing. Check that your account can publish pages.</p>';
+        if ((!$ready || $page->post_status !== 'publish') && current_user_can('publish_pages')) {
+            $label = !$page ? 'Create finder page' : ($page->post_status === 'trash' ? 'Restore and publish finder' : ($ready ? 'Publish finder page' : 'Append finder shortcode and publish'));
+            echo '<button type="submit" class="scga-button scga-primary" form="scgc-finder-repair">' . esc_html($label) . '</button>';
+        }
+        echo '</section>';
+    }
+
+    public static function accent() {
+        $value = get_option(self::OPTION,[])['accent'] ?? '';
+        return is_string($value) && preg_match('/^#[a-f0-9]{6}$/iD',$value) ? $value : '#08654c';
+    }
+
+    public static function accent_style($admin=false) {
+        $color = self::accent();
+        $rgb = sscanf($color,'#%02x%02x%02x');
+        $light = array_map(static fn($channel)=>($channel/255 <= .04045 ? $channel/3294.6 : (($channel/255+.055)/1.055)**2.4),$rgb);
+        $ink = .2126*$light[0]+.7152*$light[1]+.0722*$light[2] > .179 ? '#000000' : '#ffffff';
+        if ($admin) return ".scgc-admin{--scga-primary:$color;--accent-text:$ink}";
+        return ".scgc-connect{--green:$color;--accent-text:$ink}";
     }
 
     public static function types() {
@@ -154,6 +221,8 @@ final class SCG_Connect {
         $options = ['mapbox'=>sanitize_text_field($token), 'types'=>[]];
         $options['groups'] = SCGC_Market::clean($input['groups'] ?? []);
         $color = $input['marker_color'] ?? '';
+        $accent = $input['accent'] ?? self::accent();
+        $options['accent'] = is_string($accent) && preg_match('/^#[0-9a-f]{6}$/iD',$accent) ? $accent : self::accent();
         $options['marker_color'] = is_string($color) && preg_match('/^#[a-f0-9]{6}$/iD', $color) ? $color : '#137261';
         $options['single_color'] = !empty($input['single_color']);
         $options['marker_shape'] = ($input['marker_shape'] ?? '') === 'svg' ? 'svg' : 'dot';
@@ -252,6 +321,7 @@ final class SCG_Connect {
     }
 
     private static function shortcode_settings() {
+        self::finder_links();
         $defaults = get_option(self::OPTION, [])['formats'] ?? [];
         echo '<section class="scga-panel scga-formats"><h2>Finder layouts and shortcodes</h2>';
         echo '<p>Choose a default for each finder or copy a fixed shortcode. All three map layouts include the results list. On small screens, filters appear first, followed by the map and results.</p>';
@@ -294,6 +364,9 @@ final class SCG_Connect {
         echo '<div class="wrap"><h1>Connect settings</h1>';
         if (function_exists('settings_errors')) settings_errors(self::OPTION);
         if (isset($_GET['settings-updated']) && !get_settings_errors(self::OPTION)) echo '<p class="scga-notice" role="status">Settings saved.</p>';
+        echo '<form id="scgc-finder-repair" action="' . esc_url(admin_url('admin-post.php')) . '" method="post"><input type="hidden" name="action" value="scgc_repair_finder">';
+        wp_nonce_field('scgc_repair_finder','scgc_repair_nonce',false);
+        echo '</form>';
         echo '<form action="options.php" enctype="multipart/form-data" method="post" class="scga-settings">';
         settings_fields('scgc_settings');
         echo '<div class="scga-pref-tabs" role="tablist" aria-label="Connect settings" hidden>';
@@ -304,6 +377,7 @@ final class SCG_Connect {
         foreach ($tabs as $key=>$title) {
             printf('<div id="scga-pref-%1$s" class="scga-pref-panel" role="tabpanel" aria-labelledby="scga-tab-%1$s" tabindex="0">',esc_attr($key));
             if ($key === 'layouts') {
+                printf('<section class="scga-panel"><h2>Connect appearance</h2><label class="scga-field"><span>Universal accent color</span><input type="color" name="%s[accent]" value="%s"></label><p>Applies to Connect buttons, active fields and the current stop. Map marker colors are set separately.</p></section>',self::OPTION,esc_attr(self::accent()));
                 self::shortcode_settings();
             } elseif ($key === 'groups') {
                 SCGC_Market::settings($settings['groups'] ?? []);
@@ -472,6 +546,7 @@ final class SCG_Connect {
 
     public static function assets($with_map = true) {
         wp_enqueue_style('scgc', plugins_url('assets/connect.css', __FILE__), [], self::VERSION);
+        wp_add_inline_style('scgc',self::accent_style());
         $token = get_option(self::OPTION, [])['mapbox'] ?? '';
         if ($with_map && $token && !is_admin()) {
             wp_enqueue_style('scgc-mapbox', 'https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css', [], '3.37.0');

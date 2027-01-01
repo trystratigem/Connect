@@ -74,15 +74,55 @@ document.querySelector('#scga-file')?.addEventListener('change', async event => 
     }
 });
 
-document.querySelector('#add-hours')?.addEventListener('click', () => {
-    const open = document.querySelector('#opens');
-    const close = document.querySelector('#closes');
-    close.setCustomValidity(close.value > open.value && open.value ? '' : 'Choose a closing time after opening.');
-    if (!close.reportValidity()) return;
-    const hours = document.querySelector('#scgc-hours');
-    const day = document.querySelector('#weekday');
-    hours.value = [hours.value.trim(), day.value + ' ' + open.value + '–' + close.value].filter(Boolean).join('\n');
-    day.selectedIndex = (day.selectedIndex + 1) % day.length;
+document.querySelectorAll('.scga-weekly').forEach(editor => {
+    const list = editor.querySelector('.scga-shifts');
+    const template = editor.querySelector('template');
+    let index = list.children.length;
+    function validate() {
+        const ranges = new Map();
+        list.querySelectorAll('.scga-shift').forEach(row => {
+            const days = [...row.querySelectorAll('input:checked')];
+            const open = row.querySelector('[data-clock=start]');
+            const close = row.querySelector('[data-clock=end]');
+            open.required = close.required = days.length > 0;
+            close.setCustomValidity('');
+            if (!days.length || !open.value || !close.value) return;
+            if (open.value >= close.value) {
+                close.setCustomValidity('Closing time must be after opening time.');
+                return;
+            }
+            for (const day of days) {
+                const previous = ranges.get(day.value) || [];
+                if (previous.some(([from,to])=>open.value<to && close.value>from)) {
+                    close.setCustomValidity('Hours overlap on '+day.value+'. Choose another time.');
+                }
+                previous.push([open.value,close.value]);
+                ranges.set(day.value,previous);
+            }
+        });
+    }
+    editor.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        const row = button.closest('.scga-shift');
+        if (button.hasAttribute('data-add-shift')) {
+            const copy = template.content.cloneNode(true);
+            copy.querySelectorAll('[name]').forEach(input=>input.name=input.name.replace('__row__',String(index)));
+            index++;
+            list.append(copy);
+            list.lastElementChild.querySelector('input').focus();
+        } else if (button.hasAttribute('data-remove-shift')) {
+            row.remove();
+            editor.querySelector('[data-add-shift]').focus();
+        } else if (button.dataset.days) {
+            row.querySelectorAll('input[type=checkbox]').forEach((input,i)=>{
+                input.checked = button.dataset.days==='all' || (button.dataset.days==='weekdays' && i<5);
+            });
+        }
+        validate();
+    });
+    editor.addEventListener('input',validate);
+    validate();
 });
 
 const longer = document.querySelector('#long-event');

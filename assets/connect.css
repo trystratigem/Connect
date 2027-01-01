@@ -34,7 +34,7 @@
 .scgc-connect .scgc-top h2 {font:inherit;font-size:clamp(24px,2.8cqw,34px);line-height:1.12;font-weight:780;letter-spacing:-.04em;color:var(--navy);margin:0 auto 0 0}
 .scgc-connect .scgc-switch {display:flex;gap:3px;padding:4px;border-radius:12px;background:#edf3f4}
 .scgc-connect .scgc-top button {flex:1 1 auto;padding:10px 13px;white-space:nowrap;background:transparent;color:var(--muted);border:0}
-.scgc-connect .scgc-switch [aria-pressed=true] {color:white;background:var(--green)}
+.scgc-connect .scgc-switch [aria-pressed=true] {color:var(--accent-text,white);background:var(--green)}
 .scgc-connect .scgc-toolbar {padding:24px 20px 12px}
 .scgc-connect .scgc-search-pair {display:grid;gap:13px}
 .scgc-connect .scgc-toolbar :is(label,legend) {display:block;color:var(--navy);font-size:14px;font-weight:670;line-height:1.4;padding:0;margin:0}
@@ -43,7 +43,7 @@
 .scgc-connect .scgc-actions {display:flex;align-items:center;gap:9px;margin-top:13px}
 .scgc-connect .scgc-actions button {min-height:42px;border:1px solid #bdcfcd;background:#fff;color:var(--green);flex:1 1 0}
 .scgc-connect .scgc-actions .scgc-near::before {content:"◎";margin-right:7px;font-weight:700}
-.scgc-connect .scgc-actions .scgc-near[aria-pressed=true] {background:var(--green);color:white}
+.scgc-connect .scgc-actions .scgc-near[aria-pressed=true] {background:var(--green);color:var(--accent-text,white)}
 .scgc-connect .scgc-options {display:grid;grid-template-columns:minmax(105px,.9fr) minmax(130px,1.2fr);gap:12px;padding:18px 14px;margin-top:14px;border-radius:12px;background:#f2f6f6}
 .scgc-connect .scgc-options fieldset {border:0;min-width:0;padding:0;margin:0}
 .scgc-connect .scgc-options legend {margin-bottom:9px;letter-spacing:-.01em}
@@ -65,7 +65,7 @@
 .scgc-connect .scgc-card .scgc-distance {color:var(--muted);font-size:14px}
 .scgc-connect .scgc-card a {color:#085c8c;text-decoration:underline;text-underline-offset:3px}
 .scgc-connect .scgc-address {display:block;margin:8px 0;font-weight:600}
-.scgc-connect .scgc-card .scgc-directions {display:inline-block;border:1px solid var(--green);background:var(--green);color:#fff;border-radius:9px;font-size:14px;font-weight:650;text-decoration:none;padding:10px 14px;margin:10px 5px 0 0}
+.scgc-connect .scgc-card .scgc-directions {display:inline-block;border:1px solid var(--green);background:var(--green);color:var(--accent-text,white);border-radius:9px;font-size:14px;font-weight:650;text-decoration:none;padding:10px 14px;margin:10px 5px 0 0}
 .scgc-connect .scgc-directions::after {content:" ↗"}
 .scgc-connect .scgc-card .scgc-show-map {margin-top:10px;border-color:#adc4c4;min-height:42px}
 .scgc-connect .scgc-scheduling,.scgc-connect .scgc-no-results {padding:22px;margin:0;color:var(--muted)}
@@ -214,7 +214,7 @@
     border:1.5px solid currentColor;
     border-radius:50%;
 }
-.scgc-connect .scgc-card button.scgc-info:is(:hover,[aria-expanded=true]) {color:#fff;background:var(--green)}
+.scgc-connect .scgc-card button.scgc-info:is(:hover,[aria-expanded=true]) {color:var(--accent-text,white);background:var(--green)}
 .scgc-connect .scgc-card .scgc-date:has(+button.scgc-info) {display:inline}
 .scgc-type-tooltip {
     position:fixed;
@@ -427,7 +427,7 @@
 .scgc-connect .scgc-period-nav button {font-size:20px;line-height:1;width:44px;padding:0}
 .scgc-connect .scgc-period-tools [role=group] {display:flex;background:#edf3f4;padding:3px;border-radius:11px}
 .scgc-connect .scgc-period-tools [data-period] {border:0;background:transparent}
-.scgc-connect .scgc-period-tools button[aria-pressed=true] {background:var(--green);color:white}
+.scgc-connect .scgc-period-tools button[aria-pressed=true] {background:var(--green);color:var(--accent-text,white)}
 .scgc-connect .scgc-market-terms {margin:0 0 20px;align-items:end}
 .scgc-connect .scgc-market-terms label {font-size:14px;font-weight:650;max-width:100%}
 .scgc-connect .scgc-market-terms select {display:block;border:1.5px solid #a0b6ba;border-radius:8px;min-height:44px;padding:6px 24px 6px 10px;font-size:16px;background:white;max-width:100%;margin-top:4px}
@@ -435,22 +435,22 @@
 .scgc-connect .scgc-agenda {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(216px,100%),1fr));gap:14px;align-items:start}
 .scgc-connect .scgc-market-day {border:1px solid var(--line);border-radius:12px;background:#fff;min-width:0;overflow-wrap:anywhere}
 .scgc-connect .scgc-market-day h4 {background:#f2f6f5;color:var(--navy);margin:0;padding:14px 15px;border-radius:11px 11px 0 0;font:720 16px/1.35 system-ui}
-.scgc-connect .scgc-market-day.scgc-today h4 {background:var(--green);color:white}
-.scgc-connect .scgc-visit {margin:0 15px;padding:16px 0;display:flex;flex-direction:column;gap:4px;align-items:start;background:none;border:0;box-shadow:none}
-.scgc-connect .scgc-visit+.scgc-visit {border-top:1px solid var(--line)}
-.scgc-connect .scgc-visit time {color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
-.scgc-connect .scgc-visit h5 {font:730 17px/1.32 system-ui;color:var(--green);margin:0;letter-spacing:-.02em;text-transform:none}
-.scgc-connect .scgc-visit p,.scgc-connect .scgc-visit a {margin:0;font-size:14px;line-height:1.45;color:inherit}
-.scgc-connect .scgc-visit strong {font-size:12px}
+.scgc-connect .scgc-market-day.scgc-today h4 {background:var(--green);color:var(--accent-text,white)}
+.scgc-connect .scgc-stop {margin:0 15px;padding:16px 0;display:flex;flex-direction:column;gap:4px;align-items:start;background:none;border:0;box-shadow:none}
+.scgc-connect .scgc-stop+.scgc-stop {border-top:1px solid var(--line)}
+.scgc-connect .scgc-stop time {color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.scgc-connect .scgc-stop h5 {font:730 17px/1.32 system-ui;color:var(--green);margin:0;letter-spacing:-.02em;text-transform:none}
+.scgc-connect .scgc-stop p,.scgc-connect .scgc-stop a {margin:0;font-size:14px;line-height:1.45;color:inherit}
+.scgc-connect .scgc-stop strong {font-size:12px}
 .scgc-connect .scgc-moved {color:#755009;background:#fff2c7;padding:4px 8px;border-radius:6px}
 .scgc-connect .scgc-month-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-bottom:20px}
 .scgc-connect .scgc-weekday {text-align:center;font-size:13px;color:var(--muted);font-weight:680;padding-block:6px}
 .scgc-connect .scgc-month-grid button.scgc-day-cell {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:4px;min-width:0;padding:10px;min-height:66px;font-variant-numeric:tabular-nums}
-.scgc-connect .scgc-day-total {border-radius:6px;background:#e2f3ed;color:#065a42;padding:3px 7px;font-size:12px}
+.scgc-connect .scgc-day-total {border-radius:6px;background:color-mix(in srgb,var(--green) 11%,white);color:var(--green);padding:3px 7px;font-size:12px}
 
 .scgc-connect .scgc-day-off .scgc-day-total {background:#fce8e6;color:#932c26;text-decoration:line-through}
 .scgc-connect .scgc-month-grid button[aria-current=date] {border-color:var(--green)}
-.scgc-connect .scgc-month-grid button[aria-pressed=true] {background:var(--green);color:white;border-color:var(--green)}
+.scgc-connect .scgc-month-grid button[aria-pressed=true] {background:var(--green);color:var(--accent-text,white);border-color:var(--green)}
 .scgc-connect .scgc-month-grid + .scgc-agenda:has(.scgc-muted) {display:block}
 .scgc-connect .scgc-muted {margin:12px 0;color:var(--muted)}
 @container food-finder (max-width:760px) {
@@ -467,3 +467,41 @@
         min-width:120px;width:120px;flex-basis:120px;padding-inline:5px;font-size:13px;
     }
 }
+
+.scgc-connect .scgc-stop .scgc-stop-directions {text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.scgc-connect .scgc-stop h5 a.scgc-stop-directions {font:inherit;color:inherit;text-decoration:none}
+.scgc-connect .scgc-stop h5 a.scgc-stop-directions:hover {text-decoration:underline}
+.scgc-connect .scgc-stop.scgc-live {
+    background:color-mix(in srgb,var(--green) 9%,white);
+    margin:0;
+    padding:16px 15px;
+    box-shadow:inset 4px 0 var(--green);
+}
+.scgc-connect .scgc-live-label {border-radius:5px;padding:4px 9px;background:var(--green);color:var(--accent-text,white)}
+.scgc-connect .scgc-period-nav button:disabled {opacity:.38;cursor:default}
+.scgc-connect .scgc-map {
+    --expand-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M14%204h6v6m0-6-7%207M10%2020H4v-6m0%206%207-7%22/%3E%3C/svg%3E");
+    --collapse-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20%2010h-6V4m0%206%207-7M4%2014h6v6m0-6-7%207%22/%3E%3C/svg%3E");
+}
+.scgc-connect .scgc-map button.scgc-expand,
+.scgc-connect .scgc-map :is(.mapboxgl-ctrl-fullscreen,.mapboxgl-ctrl-shrink) {
+    width:42px;height:42px;display:grid;place-items:center;background:white;color:var(--navy);
+    border-radius:10px;border:0;padding:0;box-shadow:0 2px 7px #122d4429;
+}
+.scgc-connect .scgc-map :is(.mapboxgl-ctrl-fullscreen,.mapboxgl-ctrl-shrink) .mapboxgl-ctrl-icon {display:none}
+.scgc-connect .scgc-map .mapboxgl-ctrl-group:has(:is(.mapboxgl-ctrl-fullscreen,.mapboxgl-ctrl-shrink)) {border-radius:10px;box-shadow:none}
+.scgc-connect .scgc-map :is(button.scgc-expand,button.mapboxgl-ctrl-fullscreen,button.mapboxgl-ctrl-shrink)::before {
+    content:"";width:22px;height:22px;background:currentColor;
+    mask:var(--expand-icon) center/contain no-repeat;
+    -webkit-mask:var(--expand-icon) center/contain no-repeat;
+}
+.scgc-connect .scgc-map :is(button.scgc-expand[aria-expanded=true],button.mapboxgl-ctrl-shrink)::before {
+    mask-image:var(--collapse-icon);-webkit-mask-image:var(--collapse-icon);
+}
+.scgc-connect .scgc-map :is(button.scgc-expand,button.mapboxgl-ctrl-fullscreen,button.mapboxgl-ctrl-shrink):hover {color:var(--green);background:#f6f9fa}
+
+.scgc-connect .scgc-month-grid button.scgc-live-day {box-shadow:inset 0 -4px var(--green);border-color:var(--green)}
+.scgc-connect .scgc-month-grid button.scgc-live-day[aria-pressed=true] {box-shadow:inset 0 -4px var(--accent-text,white)}
+.scgc-connect .scgc-calendar [data-step][hidden] {display:none!important}
+.scgc-connect .scgc-period button[data-step]:disabled {opacity:.38;cursor:default}
+.scgc-connect .scgc-stop a:focus-visible {outline:2px solid var(--green);outline-offset:3px}
