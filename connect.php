@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Connect – Food Assistance Locator
  * Description: Manage partner agencies and mobile food distributions using one shared location directory.
- * Version: 0.7.5
+ * Version: 0.7.6
  * Update URI: https://github.com/trystratigem/Connect
  * Author: Stratigem Creative Group
  * Requires at least: 6.5
@@ -13,7 +13,7 @@
 defined('ABSPATH') || exit;
 
 final class SCG_Connect {
-    const VERSION = '0.7.5';
+    const VERSION = '0.7.6';
     const LOCATION = 'scgc_location';
     const EVENT = 'scgc_distribution';
     const OPTION = 'scgc_maps';
@@ -89,6 +89,25 @@ final class SCG_Connect {
         register_setting('scgc_settings', self::OPTION, ['type'=>'array', 'sanitize_callback'=>[self::class,'clean_options']]);
     }
 
+    // Store only simple geometry. Never insert uploaded markup into the page.
+    private static function marker_image($xml) {
+        if (!class_exists('DOMDocument') || strlen($xml) > 32768 || str_contains($xml, '<!')) return '';
+        $doc = new DOMDocument();
+        if (!@$doc->loadXML($xml, LIBXML_NONET) || $doc->doctype) return '';
+        $svg = $doc->documentElement;
+        if ($svg->tagName !== 'svg' || $svg->namespaceURI !== 'http://www.w3.org/2000/svg') return '';
+        $shapes = 0;
+        foreach ($doc->getElementsByTagName('*') as $node) {
+            if (!in_array($node->tagName, ['svg','g','path','circle','ellipse','rect','polygon','polyline','line','title','desc'], true)) return '';
+            if (!in_array($node->tagName, ['svg','g','title','desc'], true)) $shapes++;
+            foreach ($node->attributes as $attr) {
+                if (!in_array($attr->name, ['viewBox','width','height','x','y','x1','x2','y1','y2','cx','cy','r','rx','ry','d','points','transform','fill','fill-rule','stroke','stroke-width','stroke-linecap','stroke-linejoin','opacity','id','version'], true)
+                    || preg_match('/url|[^a-z0-9.,#%()+ \t\r\n-]/i', $attr->value)) return '';
+            }
+        }
+        return $shapes ? base64_encode($doc->saveXML($svg)) : '';
+    }
+
     public static function clean_options($input) {
         $token = is_string($input['mapbox'] ?? null) ? trim($input['mapbox']) : '';
         if ($token !== '' && !str_starts_with($token, 'pk.')) {
@@ -96,6 +115,28 @@ final class SCG_Connect {
             $token = get_option(self::OPTION, [])['mapbox'] ?? '';
         }
         $options = ['mapbox'=>sanitize_text_field($token), 'types'=>[]];
+        $color = $input['marker_color'] ?? '';
+        $options['marker_color'] = is_string($color) && preg_match('/^#[a-f0-9]{6}$/iD', $color) ? $color : '#137261';
+        $options['single_color'] = !empty($input['single_color']);
+        $options['marker_shape'] = ($input['marker_shape'] ?? '') === 'svg' ? 'svg' : 'dot';
+        // WordPress can sanitize twice on the first save.
+        if (isset($input['marker_svg'])) {
+            $options['marker_svg'] = self::marker_image(base64_decode((string) $input['marker_svg'], true) ?: '');
+        } else {
+            $options['marker_svg'] = get_option(self::OPTION, [])['marker_svg'] ?? '';
+            $file = $_FILES['scgc_icon'] ?? [];
+            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $valid = $file['error'] === UPLOAD_ERR_OK && $file['size'] <= 32768 && is_uploaded_file($file['tmp_name']);
+                $icon = $valid ? self::marker_image(file_get_contents($file['tmp_name'])) : '';
+                if ($icon) {
+                    $options['marker_svg'] = $icon;
+                    $options['marker_shape'] = 'svg';
+                } else {
+                    add_settings_error(self::OPTION, 'icon', 'Choose a plain SVG under 32 KB with simple paths or shapes. Remove scripts, styles and embedded images.');
+                }
+            }
+        }
+        if (!$options['marker_svg']) $options['marker_shape'] = 'dot';
         foreach (self::VIEWS as $view=>$label) {
             $options['formats'][$view] = self::layout($input['formats'][$view] ?? '');
         }
@@ -207,7 +248,7 @@ final class SCG_Connect {
         echo '<div class="wrap"><h1>Connect settings</h1>';
         if (function_exists('settings_errors')) settings_errors(self::OPTION);
         if (isset($_GET['settings-updated']) && !get_settings_errors(self::OPTION)) echo '<p class="scga-notice" role="status">Settings saved.</p>';
-        echo '<form action="options.php" method="post" class="scga-settings">';
+        echo '<form action="options.php" enctype="multipart/form-data" method="post" class="scga-settings">';
         settings_fields('scgc_settings');
         echo '<div class="scga-pref-tabs" role="tablist" aria-label="Connect settings" hidden>';
         foreach ($tabs as $key=>$title) {
@@ -224,6 +265,16 @@ final class SCG_Connect {
                 self::options_panel('services','Agency services');
                 self::options_panel('eligibility','Eligibility requirements');
             } else {
+                echo '<section class="scga-panel"><h2>Map markers</h2>';
+                $shape = $settings['marker_shape'] ?? 'dot';
+                $color = $settings['marker_color'] ?? '#137261';
+                printf('<label class="scga-field">Shape<select name="%s[marker_shape]"><option value="dot">Dot</option><option value="svg"%s>Custom SVG</option></select></label>', self::OPTION, $shape === 'svg' ? ' selected' : '');
+                echo '<label class="scga-field">Upload a marker<input type="file" name="scgc_icon" accept=".svg,image/svg+xml"></label><p>Upload a plain SVG up to 32 KB to use it for all pins. Its silhouette takes the marker color.</p>';
+                if (!empty($settings['marker_svg'])) {
+                    printf('<span style="display:inline-block;width:36px;height:36px;background:%s;mask:url(data:image/svg+xml;base64,%s) center/contain no-repeat"></span> Saved icon', esc_attr($color), esc_attr($settings['marker_svg']));
+                }
+                printf('<label class="scga-check"><input type="checkbox" name="%s[single_color]" value="1"%s> Use one color for all locations</label>', self::OPTION, empty($settings['single_color']) ? '' : ' checked');
+                printf('<label class="scga-field">Marker color<input type="color" name="%s[marker_color]" value="%s"></label></section>', self::OPTION, esc_attr($color));
                 echo '<section class="scga-panel"><h2>Mapbox</h2>';
                 printf('<label class="scga-field"><span>Public access token</span><input type="text" name="%s[mapbox]" value="%s" placeholder="pk.…"></label>', self::OPTION, esc_attr($settings['mapbox'] ?? ''));
                 echo '<p>Use a public Mapbox token restricted to this website. Without a token, the searchable list and directions still work.</p>';
@@ -379,7 +430,12 @@ final class SCG_Connect {
             wp_enqueue_script('scgc-mapbox', 'https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.js', [], '3.37.0', true);
         }
         wp_enqueue_script('scgc', plugins_url('assets/connect.js', __FILE__), [], self::VERSION, true);
-        wp_localize_script('scgc', 'SCGC_CONFIG', ['mapbox'=>$token]);
+        $settings = get_option(self::OPTION, []);
+        wp_localize_script('scgc', 'SCGC_CONFIG', [
+            'mapbox'=>$token,
+            'color'=>empty($settings['single_color']) ? '' : $settings['marker_color'],
+            'icon'=>($settings['marker_shape'] ?? '') === 'svg' ? ($settings['marker_svg'] ?? '') : '',
+        ]);
     }
 
     public static function active($id) {

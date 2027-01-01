@@ -244,3 +244,9 @@ body.connect-screen .scga-main .scga-editor .scga-editor-side .scga-publish-bar 
 .scga-settings .scga-formats .scga-finder-group:not([open]) {padding-bottom:0}
 .scga-settings .scga-finder-group summary {color:var(--scga-dark);font-size:16px;font-weight:660;padding:15px 0;cursor:pointer}
 .scga-settings .scga-finder-group[open] summary {margin-bottom:10px;border-bottom:1px solid var(--scga-border)}
+
+.scgc-admin :is(input:not([type=checkbox],[type=radio],[type=submit],[type=button]),select,textarea):focus {
+    border-color:#08705b;
+    box-shadow:none;
+    outline:none;
+}

@@ -43,6 +43,7 @@
         }
         let map;
         let markers = [];
+        let firstRender = true;
         let revision = 0;
 
         // Keep temporary geocoding results only for this page view.
@@ -117,6 +118,8 @@
                 map.resize();
                 status.textContent = 'Finding locations…';
                 const bounds = new window.mapboxgl.LngLatBounds();
+                const animate = firstRender;
+                firstRender = false;
                 const entries = Array.from(sites.entries());
                 for (let i = 0; i < entries.length; i += 5) {
                     const batch = entries.slice(i,i+5);
@@ -139,7 +142,11 @@
                         button.type = 'button';
                         button.className = 'scgc-dot';
                         const kinds = new Set(group.flatMap(item=>item.choices));
-                        button.style.setProperty('--pin', kinds.size > 1 ? '#df8906' : card.dataset.color);
+                        button.style.setProperty('--pin', config.color || (kinds.size > 1 ? '#df8906' : card.dataset.color));
+                        const face = document.createElement('span');
+                        face.className = 'scgc-face';
+                        button.append(face);
+                        if (animate) face.hidden = true;
                         const marker = new window.mapboxgl.Marker({element:button,anchor:'center'}).setLngLat(point).addTo(map);
                         button.setAttribute('aria-label', card.querySelector('h3').textContent);
                         button.tabIndex = 0;
@@ -163,6 +170,14 @@
                     return;
                 }
                 map.fitBounds(bounds, {padding:45, maxZoom:15, duration:0});
+                if (animate) {
+                    markers.forEach((marker, index) => {
+                        const face = marker.getElement().firstElementChild;
+                        face.hidden = false;
+                        face.style.setProperty("--delay", (index * 55 % 480) + "ms");
+                        face.classList.add("scgc-enter");
+                    });
+                }
                 status.textContent = markers.length + ' of ' + sites.size + ' addresses mapped.';
             } catch {
                 element.hidden = true;
@@ -215,7 +230,7 @@
             observer.observe(toolbar);
         }
         const weekdays = ['sun','mon','tue','wed','thu','fri','sat'];
-        const palette = ['#137261','#c54d21','#6644ad','#1460a9','#ab2265','#087895','#826209'];
+        const palette = config.color ? [config.color] : ['#137261','#c54d21','#6644ad','#1460a9','#ab2265','#087895','#826209'];
         const names = new Map();
         choices.forEach((input,index) => {
             names.set(normalize(input.value), index);
@@ -267,8 +282,8 @@
                 const inZip = !postal || (card.dataset.address.match(/\b\d{5}\b/g) || []).some(value => value.startsWith(postal));
                 card.hidden = !onDay || !afterDate || !inZip || (selected.length > 0 && match === undefined) ||
                     !terms.every(term => card.searchText.includes(term));
-                card.dataset.color = match === undefined ? '#586779' : palette[match%palette.length];
-                if (!selected.length && card.choices.length > 1) card.dataset.color = '#df8906';
+                card.dataset.color = match === undefined ? (config.color || '#586779') : palette[match%palette.length];
+                if (!selected.length && card.choices.length > 1) card.dataset.color = config.color || '#df8906';
                 card.style.setProperty('--pin',card.dataset.color);
             });
             const count = visible().length;
@@ -432,6 +447,10 @@
     const init = () => {
         if (document.querySelector?.('.scgc-connect')) installTypeHelp();
         document.querySelectorAll('.scgc-connect').forEach(root => {
+            if (config.icon) {
+                root.style.setProperty('--marker-mask', 'url("data:image/svg+xml;base64,' + config.icon + '")');
+                root.classList.add('scgc-custom');
+            }
             const panels = [...root.querySelectorAll('.scgc-panel')];
             const refreshers = panels.map(initPanel);
             const switches = [...root.querySelectorAll('.scgc-switch button')];
